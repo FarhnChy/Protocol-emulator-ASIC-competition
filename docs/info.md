@@ -9,18 +9,38 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-This baseline keeps the official Tiny Tapeout example hardware unchanged.
-The eight dedicated outputs show the low eight bits of `ui_in + uio_in`.
-All bidirectional pins remain inputs (`uio_oe = 0`), and `uio_out = 0`.
-The example is combinational and does not use clock, reset, or enable.
-It is not yet a programmable protocol emulator.
+The transmitter sends one low start bit, eight data bits (LSB first), and
+one high stop bit, with no parity. TX stays high between frames.
+
+| Signal | Function |
+| --- | --- |
+| `ui_in[7:0]` | Byte to send |
+| `uio_in[0]` | Start request |
+| `uo_out[0]` | UART TX |
+| `uo_out[1]` | Busy |
+| `uo_out[7:2]`, `uio_out[7:0]` | Driven low |
+| `uio_oe[7:0]` | Driven low, so all bidirectional pins are inputs |
+
+Drive start and data synchronously to `clk`. A rising edge with start high
+while idle captures the byte and starts the frame. The transmitter ignores
+requests while busy and clears busy at the end of the stop interval. A
+request held high is accepted on the next rising edge after busy clears.
+A rising edge with `rst_n` low aborts the frame, drives TX high, and clears busy.
+
+`CYCLES_PER_BIT` is an integer elaboration parameter of at least 1. Baud is
+clock frequency in Hz divided by this parameter. The wrapper uses 4 for a
+short simulation. Choosing a physical clock and baud divider requires a
+separate timing check. Asynchronous host signals will need synchronization
+and a handshake that keeps the entire byte stable during capture.
 
 ## How to test
 
-Run the Cocotb test in `test/` using `make -B`, then
-`python -m cocotb_tools.check_results results.xml`.
-The unchanged test applies reset, drives 20 and 30, and checks for 50.
-See [baseline.md](baseline.md) for setup, provenance, and GitHub Actions steps.
+The Cocotb suite checks the byte and the TX and busy levels every cycle of
+each frame. It also exercises requests during busy, repeated transfers, and
+reset recovery. See the [test guide](../test/README.md) for commands and results.
+
+The next programmable step is a tiny instruction sequencer that executes
+loaded output and delay instructions to recreate the same UART waveform.
 
 ## External hardware
 

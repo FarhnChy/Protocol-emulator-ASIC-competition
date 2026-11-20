@@ -23,7 +23,11 @@ module tb ();
   wire [7:0] uio_out;
   wire [7:0] uio_oe;
 
-  // Replace tt_um_example with your module name:
+  // Names for the UART pins in the waveform viewer.
+  wire start_request = uio_in[0];
+  wire uart_tx_pin = uo_out[0];
+  wire busy = uo_out[1];
+
   tt_um_example user_project (
       .ui_in  (ui_in),    // Dedicated inputs
       .uo_out (uo_out),   // Dedicated outputs
