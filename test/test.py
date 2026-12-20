@@ -87,3 +87,68 @@ async def test_reset_aborts_frame(dut):
     assert await step(dut, reset=1, start=1) == (1, 0)
     assert await step(dut) == (1, 0)
     await check_frame(dut, 0x96)
+
+
+async def host_cycle(dut, address, *, write=None, start=False, reset=False, mode=True):
+    """Drive one synchronous request. None selects a read, including after writing zero."""
+    await FallingEdge(dut.clk)
+    dut.ui_in.value = 0 if write is None else write
+    dut.uio_in.value = (
+        (int(mode) << 7) | (int(write is not None) << 6) | (address << 1) | int(start)
+    )
+    dut.rst_n.value = int(not reset)
+    await RisingEdge(dut.clk)
+    await ReadOnly()
+    assert int(dut.uio_oe.value) == 0
+    assert int(dut.uio_out.value) == 0
+    return int(dut.uo_out.value)
+
+
+@cocotb.test()
+async def test_program_store(dut):
+    await initialize(dut)
+    expected = [0xA0 + address for address in range(16)]
+    for address, byte in enumerate(expected):
+        assert await host_cycle(dut, address) == 0
+        assert await host_cycle(dut, address, write=byte, start=True) == byte
+
+    # The upper half must never alias the lower half.
+    for address in range(16, 32):
+        assert await host_cycle(dut, address, write=0xFF) == 0
+        assert await host_cycle(dut, address) == 0
+    assert await host_cycle(dut, 0, write=0xFF, mode=False) == 1
+    for address, byte in enumerate(expected):
+        assert await host_cycle(dut, address) == byte
+
+    # A single word can be replaced without disturbing its neighbors.
+    for byte in range(256):
+        await host_cycle(dut, 7, write=byte)
+        assert await host_cycle(dut, 7) == byte
+    expected[7] = 0xFF
+    for address, byte in enumerate(expected):
+        assert await host_cycle(dut, address) == byte
+    for _ in range(40):
+        assert await step(dut) == (1, 0)
+
+    # Reset beats simultaneous write and start. Old contents remain hidden.
+    assert await host_cycle(dut, 15, write=0x55, reset=True, start=True) == 1
+    for address in range(16):
+        assert await host_cycle(dut, address) == 0
+    assert await host_cycle(dut, 15, write=0x96) == 0x96
+    assert await host_cycle(dut, 15) == 0x96
+    await check_frame(dut, 0x55)
+
+
+@cocotb.test()
+async def test_uart_owns_busy_cycles(dut):
+    await initialize(dut)
+    assert await host_cycle(dut, 3, write=0xA6) == 0xA6
+    assert await step(dut, data=0x55, start=1) == (0, 1)
+    # 0x55 with start and stop alternates each bit interval.
+    for cycle in range(1, 10 * CYCLES_PER_BIT):
+        tx = (cycle // CYCLES_PER_BIT) & 1
+        assert await host_cycle(dut, 3, write=0xFF, start=True) == (2 | tx)
+    # Busy was high going into this edge, so the write is still ignored.
+    assert await host_cycle(dut, 3, write=0xFF) == 0xA6
+    assert await host_cycle(dut, 3) == 0xA6
+    assert await step(dut) == (1, 0)

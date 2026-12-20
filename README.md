@@ -1,13 +1,13 @@
 # Protocol-emulator-ASIC-competition
 Programmable ASIC protocol emulator supporting UART, SPI, and I2C for the Jane Street Tiny Tapeout competition.
 
-The current milestone adds a fixed 8N1 UART transmitter. The programmable
-instruction engine, UART receive, SPI, and I2C are future work.
+The chip can store and read back 16 program bytes and transmit fixed 8N1 UART.
+Instruction execution, UART receive, SPI, and I2C are future work.
 
 - [Competition rules and agreed scope](COMPETITION_RULES.md)
 - [Baseline setup, provenance, checks, and workflow instructions](docs/baseline.md)
 - [Project datasheet](docs/info.md)
-- [UART simulation and waveform instructions](test/README.md)
+- [Loader and UART verification](test/README.md)
 
 The template was merged from the official
 [TinyTapeout/ttihp-verilog-template](https://github.com/TinyTapeout/ttihp-verilog-template).

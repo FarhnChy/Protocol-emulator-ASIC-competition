@@ -16,8 +16,12 @@ module tt_um_example (
     input  wire       rst_n     // reset_n - low to reset
 );
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out[7:2] = 6'b0;
+  wire tx, busy;
+  wire [7:0] read_data;
+  wire programming = uio_in[7] && !busy && rst_n;
+
+  // Finish any UART frame before sharing the dedicated outputs with the host.
+  assign uo_out = programming ? read_data : {6'b0, busy, tx};
   assign uio_out = 8'b0;
   assign uio_oe  = 8'b0;
 
@@ -25,13 +29,22 @@ module tt_um_example (
   uart_tx #(.CYCLES_PER_BIT(4)) transmitter (
       .clk(clk),
       .rst_n(rst_n),
-      .start(uio_in[0]),
+      .start(uio_in[0] && !uio_in[7]),
       .data(ui_in),
-      .tx(uo_out[0]),
-      .busy(uo_out[1])
+      .tx(tx),
+      .busy(busy)
+  );
+
+  program_store store (
+      .clk(clk),
+      .rst_n(rst_n),
+      .write_en(programming && uio_in[6]),
+      .address(uio_in[5:1]),
+      .write_data(ui_in),
+      .read_data(read_data)
   );
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, uio_in[7:1], 1'b0};
+  wire _unused = &{ena, 1'b0};
 
 endmodule

@@ -1,4 +1,4 @@
-# UART RTL simulation
+# Loader and UART RTL simulation
 
 From the repository root in Linux, WSL, or the project dev container, use
 Python 3.11 (as in CI), GNU Make, and Icarus Verilog (`iverilog` and `vvp`).
@@ -16,10 +16,17 @@ python -m cocotb_tools.check_results results.xml
 
 The results checker verifies the Cocotb report. Read its exit status as well
 as the simulation log. You can optionally compile the design on its own with
-`iverilog -Wall -s tt_um_example -tnull ../src/project.v ../src/uart_tx.v`
+`iverilog -Wall -s tt_um_example -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v`
 from `test/`.
 
 ## Read the waveform
+
+In `test_program_store`, watch mode (uio_in bit 7), write (bit 6),
+address (bits 5–1), ui_in and uo_out. After a write edge the output
+should match the byte, even after write is deasserted and ui_in changes.
+In `test_uart_owns_busy_cycles`, the first visible readback should be
+0xA6 when the frame ends despite write attempts throughout the frame.
+The harness TX and busy aliases only represent UART while it owns the pins.
 
 From `test/`, open the generated file with `gtkwave tb.fst` or
 `surfer tb.fst`. Add `clk`, `rst_n`, `ui_in`, `uio_in[0]`,
@@ -35,6 +42,11 @@ while the transmitted bits follow the byte captured at acceptance.
 
 ## Verification record
 
+For the loader, run `python test/check_loader.py | yosys -Q -s -` from
+the repo root. Expect 91 successful bounded SAT checks. These check selected
+sequences on the RTL, independently of the five Cocotb tests. They do not
+cover arbitrary programs, physical timing or gate-level behavior.
+
 - GitHub Actions on the original adder commit `a68b701` passed
   [RTL simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/41255309178)
   and the GDS, precheck, and gate-level jobs in the
@@ -49,7 +61,11 @@ while the transmitted bits follow the byte captured at acceptance.
 - `python -m py_compile test/test.py`, the Icarus compile-only check, and
   `git diff --check` exited successfully. The Yosys structural check could
   not run in this Windows environment.
-- UART GDS, precheck, gate-level simulation, and physical timing are pending.
+- UART commit `b8f222f` passed all three tests in
+  [RTL](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/44675587440)
+  and [gate-level simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/44675587415).
+  GDS and precheck passed. Viewer deployment failed. These results predate
+  the loader and its two new tests.
 
 ## Gate-level simulation
 

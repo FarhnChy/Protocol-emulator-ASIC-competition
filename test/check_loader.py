@@ -1,0 +1,45 @@
+"""Generate bounded Yosys checks. From the repo root run
+python test/check_loader.py | yosys -Q -s -
+"""
+
+
+def check(depth, stimulus, expected):
+    # Step 1 applies reset. Each step observes the state BEFORE its clock edge.
+    print(
+        f"sat -verify -seq {depth} -set rst_n 1 -set-at 1 rst_n 0 {stimulus} "
+        f"-prove-skip {depth - 1} -prove uio_oe 0 -prove uio_out 0 "
+        f"-prove uo_out {expected}"
+    )
+
+
+def main():
+    print("read_verilog src/project.v src/uart_tx.v src/program_store.v")
+    print("prep -top tt_um_example -flatten")
+    print("memory_map; opt; check -assert")
+    for address in range(16):
+        read = 0x80 | (address << 1)
+        byte = 0xA0 + address
+        # Assert start alongside a write, then attempt an out-of-range overwrite.
+        stimulus = (
+            f"-set-at 2 uio_in {read | 0x41} -set-at 2 ui_in {byte} "
+            f"-set-at 3 uio_in {read | 0x61} -set-at 3 ui_in 0"
+        )
+        check(4, stimulus + f" -set-at 4 uio_in {read}", byte)
+        check(4, stimulus + f" -set-at 4 uio_in {read | 0x20}", 0)
+        check(4, stimulus + f" -set-at 3 rst_n 0 -set-at 4 uio_in {read}", 0)
+
+    check(2, "-set-at 2 uio_in 0", 1)
+    # Store 0xA6 at address 3, launch 0x55, then drive conflicting writes.
+    uart = (
+        f"-set uio_in {0xC7} -set ui_in 255 -set-at 2 ui_in {0xA6} "
+        f"-set-at 3 uio_in 1 -set-at 3 ui_in {0x55}"
+    )
+    for cycle in range(40):
+        tx = (cycle // 4) % 2
+        check(4 + cycle, uart, 2 | tx)
+    check(44, uart, 0xA6)
+    check(45, uart + " -set-at 44 uio_in 0 -set-at 45 uio_in 0", 1)
+
+
+if __name__ == "__main__":
+    main()
