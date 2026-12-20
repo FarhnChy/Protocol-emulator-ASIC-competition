@@ -7,7 +7,8 @@ module program_store (
     input  wire       write_en,
     input  wire [4:0] address,
     input  wire [7:0] write_data,
-    output wire [7:0] read_data
+    output wire [7:0] read_data,
+    output wire read_valid
 );
   reg [7:0] words [0:15];
   reg [15:0] valid;
@@ -24,5 +25,6 @@ module program_store (
     end
   end
 
-  assign read_data = (in_range && valid[index]) ? words[index] : 8'b0;
+  assign read_valid = in_range && valid[index];
+  assign read_data = read_valid ? words[index] : 8'b0;
 endmodule

@@ -13,7 +13,7 @@ def check(depth, stimulus, expected):
 
 
 def main():
-    print("read_verilog src/project.v src/uart_tx.v src/program_store.v")
+    print("read_verilog src/project.v src/uart_tx.v src/program_store.v src/sequencer.v")
     print("prep -top tt_um_example -flatten")
     print("memory_map; opt; check -assert")
     for address in range(16):
@@ -39,6 +39,21 @@ def main():
         check(4 + cycle, uart, 2 | tx)
     check(44, uart, 0xA6)
     check(45, uart + " -set-at 44 uio_in 0 -set-at 45 uio_in 0", 1)
+
+    # Four high clocks, four low clocks (including JMP), then repeat.
+    for program, trace in [
+        ([1, 0x42, 0, 0x41, 0x80], [7]*4 + [3]*4 + [7, 7]),
+        ([63, 0xC0], [255, 1, 1]),
+        ([1, 0x90], [7, 1]),
+        ([1], [7, 1]),
+    ]:
+        stimulus = "-set uio_in 0"
+        for i, byte in enumerate(program):
+            stimulus += f" -set-at {i+2} uio_in {0xC0 + 2*i} -set-at {i+2} ui_in {byte}"
+        launch = len(program) + 2
+        stimulus += f" -set-at {launch} uio_in 2"
+        for offset, output in enumerate([3] + trace):
+            check(launch + 1 + offset, stimulus, output)
 
 
 if __name__ == "__main__":

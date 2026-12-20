@@ -1,8 +1,9 @@
 # Protocol-emulator-ASIC-competition
 Programmable ASIC protocol emulator supporting UART, SPI, and I2C for the Jane Street Tiny Tapeout competition.
 
-The chip can store and read back 16 program bytes and transmit fixed 8N1 UART.
-Instruction execution, UART receive, SPI, and I2C are future work.
+The chip executes 16-byte programs to control six pins and has a separate
+fixed 8N1 UART transmitter. Try the [square-wave example](docs/info.md#pin-sequencer).
+UART receive, SPI, and I2C are future work.
 
 - [Competition rules and agreed scope](COMPETITION_RULES.md)
 - [Baseline setup, provenance, checks, and workflow instructions](docs/baseline.md)

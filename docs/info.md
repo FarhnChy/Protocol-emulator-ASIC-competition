@@ -11,13 +11,13 @@ You can also include images in this folder and reference them in the markdown. E
 
 ### Program storage
 
-The host can load 16 bytes. The chip cannot execute them yet. Supply a
+The host can load 16 bytes. Supply a
 synchronous clock and hold all inputs stable around each rising edge.
 After selection or power loss, clock once with `rst_n=0`, then release reset
 and reload. Reset clears the 16 valid flags. The 128 data bits need no reset
 because unwritten words read as zero. Reset takes priority over all writes.
 
-1. With `uio_in=0`, wait for UART busy to go low. Keep start low.
+1. With `uio_in=0`, wait for busy to go low. Stop any loop first.
 2. Set `uio_in[7]=1` for programming. Bits 5 through 1 select address 0–15.
    Addresses 16–31 read zero and ignore writes.
 3. Place a byte on `ui_in` and assert `uio_in[6]` for one rising edge.
@@ -34,14 +34,40 @@ so isolate any external UART receiver during programming. All bidirectional
 drivers remain off. After a reset edge the dedicated outputs show 0x01
 while reset is held.
 
-### Proposed execution format (future work)
+### Pin sequencer
 
-Bits 7–6 select SET (00), WAIT (01), JMP (10) or HALT (11). SET drives
-the six operand bits for one clock. WAIT holds the outputs for operand + 1
-clocks. JMP takes one clock and loads the four-bit program counter with
-address 0–15. HALT stops and returns pins to idle. Plan to stop safely on
-invalid targets, unwritten instructions and fall-through past address 15.
-Execution will require an explicit run command.
+While idle, pulse `uio_in=0x02` for one clock, then return to zero. Busy
+(`uo_out[1]`) rises at launch. The next rising edge executes word 0.
+Holding RUN cannot restart a halted program. Pulse `uio_in=0x04` to stop,
+even during a wait. Stop preserves memory. Reset also invalidates memory.
+While running, UART TX stays high, and UART starts and host writes are
+ignored. Release requests before returning to idle. Readback can drive
+all six pattern pins during programming, so isolate sensitive loads.
+
+Bits 7–6 select an operation. Bits 5–0 hold its operand.
+
+| Bits | Operation | Effect |
+| --- | --- | --- |
+| 00 | SET | Copy operand to `uo_out[7:2]` in one clock. Hold until changed or stopped. |
+| 01 | WAIT | Keep the pins unchanged for operand + 1 clocks (1–64). |
+| 10 | JMP | Spend one clock selecting address 0–15. |
+| 11 | HALT | Stop and clear the pattern pins and busy. |
+
+Invalid jumps, fetching an unwritten word and falling through address 15
+stop safely. A fifth counter bit distinguishes address 16 from zero.
+
+For a square wave, write these five bytes in order, one rising edge per row.
+
+| Address | uio_in | ui_in | Action |
+| --- | --- | --- | --- |
+| 0 | 0xC0 | 0x01 | SET pin 0 high |
+| 1 | 0xC2 | 0x42 | WAIT 3 |
+| 2 | 0xC4 | 0x00 | SET all low |
+| 3 | 0xC6 | 0x41 | WAIT 2 |
+| 4 | 0xC8 | 0x80 | JMP 0 |
+
+Launch and observe `uo_out[2]`. High lasts 1 + 3 clocks. Low lasts
+1 + 2 + 1 clocks because JMP also takes a clock. Frequency is clock / 8.
 
 ### UART mode (program bit low)
 

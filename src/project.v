@@ -18,10 +18,17 @@ module tt_um_example (
 
   wire tx, busy;
   wire [7:0] read_data;
-  wire programming = uio_in[7] && !busy && rst_n;
+  wire running, read_valid;
+  wire [4:0] pc;
+  wire [5:0] pins;
+  wire programming = uio_in[7] && !busy && !running && rst_n;
+  wire run_command = uio_in == 8'h02;
+  reg previous_run;
+  always @(posedge clk)
+    previous_run <= rst_n && run_command;
 
   // Finish any UART frame before sharing the dedicated outputs with the host.
-  assign uo_out = programming ? read_data : {6'b0, busy, tx};
+  assign uo_out = programming ? read_data : {pins, busy || running, tx};
   assign uio_out = 8'b0;
   assign uio_oe  = 8'b0;
 
@@ -29,7 +36,7 @@ module tt_um_example (
   uart_tx #(.CYCLES_PER_BIT(4)) transmitter (
       .clk(clk),
       .rst_n(rst_n),
-      .start(uio_in[0] && !uio_in[7]),
+      .start(uio_in[0] && !uio_in[7] && !running),
       .data(ui_in),
       .tx(tx),
       .busy(busy)
@@ -39,9 +46,22 @@ module tt_um_example (
       .clk(clk),
       .rst_n(rst_n),
       .write_en(programming && uio_in[6]),
-      .address(uio_in[5:1]),
+      .address(running ? pc : uio_in[5:1]),
       .write_data(ui_in),
-      .read_data(read_data)
+      .read_data(read_data),
+      .read_valid(read_valid)
+  );
+
+  sequencer engine (
+      .clk(clk),
+      .rst_n(rst_n),
+      .run(run_command && !previous_run && !busy),
+      .stop(uio_in == 8'h04),
+      .valid(read_valid),
+      .instruction(read_data),
+      .pc(pc),
+      .running(running),
+      .pins(pins)
   );
 
   // List all unused inputs to prevent warnings

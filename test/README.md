@@ -16,10 +16,13 @@ python -m cocotb_tools.check_results results.xml
 
 The results checker verifies the Cocotb report. Read its exit status as well
 as the simulation log. You can optionally compile the design on its own with
-`iverilog -Wall -s tt_um_example -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v`
+`iverilog -Wall -s tt_um_example -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v`
 from `test/`.
 
 ## Read the waveform
+
+In `test_square_wave`, find RUN (uio_in = 2). Starting one edge later,
+uo_out[2] should repeat 11110000 three times. Busy stays high until STOP.
 
 In `test_program_store`, watch mode (uio_in bit 7), write (bit 6),
 address (bits 5–1), ui_in and uo_out. After a write edge the output
@@ -43,8 +46,8 @@ while the transmitted bits follow the byte captured at acceptance.
 ## Verification record
 
 For the loader, run `python test/check_loader.py | yosys -Q -s -` from
-the repo root. Expect 91 successful bounded SAT checks. These check selected
-sequences on the RTL, independently of the five Cocotb tests. They do not
+the repo root. Expect 112 successful bounded SAT checks. These check selected
+sequences on the RTL, independently of the eight Cocotb tests. They do not
 cover arbitrary programs, physical timing or gate-level behavior.
 
 - GitHub Actions on the original adder commit `a68b701` passed

@@ -152,3 +152,68 @@ async def test_uart_owns_busy_cycles(dut):
     assert await host_cycle(dut, 3, write=0xFF) == 0xA6
     assert await host_cycle(dut, 3) == 0xA6
     assert await step(dut) == (1, 0)
+
+
+async def execute_cycle(dut, command=0, reset=False):
+    """Sample the entire output bus after one clock outside programming mode."""
+    await FallingEdge(dut.clk)
+    dut.uio_in.value = command
+    dut.ui_in.value = 0
+    dut.rst_n.value = int(not reset)
+    await RisingEdge(dut.clk)
+    await ReadOnly()
+    assert int(dut.uio_oe.value) == int(dut.uio_out.value) == 0
+    return int(dut.uo_out.value)
+
+
+async def launch(dut, program):
+    for address, byte in enumerate(program):
+        assert await host_cycle(dut, address, write=byte) == byte
+    assert await execute_cycle(dut, 0x02) == 3  # TX idle, busy, pins low
+
+
+@cocotb.test()
+async def test_square_wave(dut):
+    await initialize(dut)
+    await launch(dut, [1, 0x42, 0, 0x41, 0x80])
+    for cycle in range(24):
+        # Try to overwrite word zero and start UART during the first period.
+        command = {1: 0xC0, 2: 1}.get(cycle, 0)
+        expected = 7 if cycle % 8 < 4 else 3
+        assert await execute_cycle(dut, command) == expected, cycle
+    assert await execute_cycle(dut, 4) == 1
+    assert await host_cycle(dut, 0) == 1
+    await check_frame(dut, 0x96)
+
+
+@cocotb.test()
+async def test_wait_and_halt(dut):
+    await initialize(dut)
+    for delay in (1, 64):
+        await launch(dut, [63, 0x40 + delay - 1, 0xC0])
+        for _ in range(1 + delay):
+            assert await execute_cycle(dut, 2) == 255
+        for _ in range(3):  # Holding RUN must not restart after HALT.
+            assert await execute_cycle(dut, 2) == 1
+    await launch(dut, [1, 0x7F])
+    assert await execute_cycle(dut) == 7
+    assert await execute_cycle(dut) == 7
+    assert await execute_cycle(dut, reset=True) == 1
+    assert await host_cycle(dut, 0) == 0
+
+
+@cocotb.test()
+async def test_safe_fetch(dut):
+    await initialize(dut)
+    await launch(dut, [1])  # Unwritten address 1
+    assert await execute_cycle(dut) == 7
+    assert await execute_cycle(dut) == 1
+    for target in (16, 63):
+        await launch(dut, [1, 0x80 | target])
+        assert await execute_cycle(dut) == 7
+        assert await execute_cycle(dut) == 1
+    assert await host_cycle(dut, 15, write=2) == 2
+    await launch(dut, [0x8F])
+    assert await execute_cycle(dut) == 3
+    assert await execute_cycle(dut) == 11
+    assert await execute_cycle(dut) == 1
