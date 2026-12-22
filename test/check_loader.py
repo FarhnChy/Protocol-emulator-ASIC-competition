@@ -4,6 +4,7 @@ python test/check_loader.py | yosys -Q -s -
 
 
 from uart_program import uart_program
+from traffic_light import PROGRAM
 
 
 def check(depth, stimulus, expected):
@@ -45,6 +46,7 @@ def main():
 
     # Four high clocks, four low clocks (including JMP), then repeat.
     for program, trace in [
+        (PROGRAM, [7]*6 + [11]*2 + [19]*4 + [7]),
         ([1, 0x42, 0, 0x41, 0x80], [7]*4 + [3]*4 + [7, 7]),
         ([63, 0xC0], [255, 1, 1]),
         ([1, 0x90], [7, 1]),
@@ -58,6 +60,9 @@ def main():
             stimulus += f" -set-at {i+2} uio_in {0xC0 + 2*i} -set-at {i+2} ui_in {byte}"
         launch = len(program) + 2
         stimulus += f" -set-at {launch} uio_in 2"
+        if program is PROGRAM:
+            # Low on first poll, high only at the second SAMPLE edge.
+            stimulus += f" -set ui_in 0 -set-at {launch+5} ui_in 1"
         for offset, output in enumerate([3] + trace):
             check(launch + 1 + offset, stimulus, output)
 

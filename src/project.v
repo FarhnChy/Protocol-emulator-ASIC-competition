@@ -59,6 +59,7 @@ module tt_um_example (
       .stop(uio_in == 8'h04),
       .valid(read_valid),
       .instruction(read_data),
+      .inputs(ui_in),
       .pc(pc),
       .running(running),
       .pins(pins)

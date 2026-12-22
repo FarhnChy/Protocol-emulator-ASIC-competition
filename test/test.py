@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import cocotb
 from uart_program import uart_program
+from traffic_light import PROGRAM
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
@@ -155,11 +156,11 @@ async def test_uart_owns_busy_cycles(dut):
     assert await step(dut) == (1, 0)
 
 
-async def execute_cycle(dut, command=0, reset=False):
+async def execute_cycle(dut, command=0, reset=False, data=0):
     """Sample the entire output bus after one clock outside programming mode."""
     await FallingEdge(dut.clk)
     dut.uio_in.value = command
-    dut.ui_in.value = 0
+    dut.ui_in.value = data
     dut.rst_n.value = int(not reset)
     await RisingEdge(dut.clk)
     await ReadOnly()
@@ -171,6 +172,35 @@ async def launch(dut, program):
     for address, byte in enumerate(program):
         assert await host_cycle(dut, address, write=byte) == byte
     assert await execute_cycle(dut, 0x02) == 3  # TX idle, busy, pins low
+
+
+@cocotb.test()
+async def test_traffic_light(dut):
+    await initialize(dut)
+    await launch(dut, PROGRAM)
+    for tick, expected in enumerate([7]*6 + [11]*2 + [19]*4 + [7]):
+        assert await execute_cycle(dut, data=int(tick == 4)) == expected
+    assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
+async def test_sample_and_branch(dut):
+    await initialize(dut)
+    for bit in range(8):
+        for high in (False, True):
+            await launch(dut, [0xC8 + bit, 0xE3, 1, 2])
+            value = 1 << bit
+            if not high:
+                value ^= 255
+            assert await execute_cycle(dut, data=value) == 3
+            assert await execute_cycle(dut, data=value ^ 255) == 3
+            assert await execute_cycle(dut) == (11 if high else 7)
+            assert await execute_cycle(dut, 4) == 1
+    # STOP must discard the previous high sample.
+    await launch(dut, [0xE2, 1, 0xC0])
+    assert await execute_cycle(dut) == 3
+    assert await execute_cycle(dut) == 7
+    assert await execute_cycle(dut) == 1
 
 
 @cocotb.test()

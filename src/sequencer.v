@@ -8,6 +8,7 @@ module sequencer (
     input wire stop,
     input wire valid,
     input wire [7:0] instruction,
+    input wire [7:0] inputs,
     output reg [4:0] pc,
     output reg running,
     output reg [5:0] pins
@@ -16,7 +17,11 @@ module sequencer (
   wire [1:0] opcode = instruction[7:6];
   wire [5:0] operand = instruction[5:0];
   localparam [1:0] SET = 2'b00, WAIT_OP = 2'b01, JMP = 2'b10, HALT = 2'b11;
-  wire halt_request = !valid || opcode == HALT || (opcode == JMP && operand > 15);
+  reg sampled;
+  wire sample_input = instruction[7:3] == 5'b11001;
+  wire branch_high = instruction[7:4] == 4'he;
+  wire halt_request = !valid || (opcode == HALT && !sample_input && !branch_high)
+                      || (opcode == JMP && operand > 15);
 
   always @(posedge clk) begin
     if (!rst_n || stop || (running && remaining == 0 && halt_request)) begin
@@ -24,6 +29,7 @@ module sequencer (
       pins      <= 0;
       pc        <= 0;
       remaining <= 0;
+      sampled   <= 0;
     end else if (!running) begin
       running <= run;
     end else if (remaining != 0) begin
@@ -35,7 +41,12 @@ module sequencer (
         SET:     pins <= operand;
         WAIT_OP: remaining <= operand; // This edge counts as the first wait clock.
         JMP:     pc <= operand[4:0];
-        default: ; // HALT handled above.
+        default: begin
+          if (sample_input)
+            sampled <= inputs[instruction[2:0]];
+          else if (branch_high && sampled)
+            pc <= {1'b0, instruction[3:0]};
+        end
       endcase
     end
   end

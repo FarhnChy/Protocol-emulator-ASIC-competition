@@ -51,7 +51,18 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | 00 | SET | Copy operand to `uo_out[7:2]` in one clock. Hold until changed or stopped. |
 | 01 | WAIT | Keep the pins unchanged for operand + 1 clocks (1–64). |
 | 10 | JMP | Spend one clock selecting address 0–15. |
-| 11 | HALT | Stop and clear the pattern pins and busy. |
+| 11 | Extended | Decode the full byte as described below. |
+
+Each extended instruction takes one clock.
+
+- `0xC8–0xCF` SAMPLE stores one bit from `ui_in[0]` through `ui_in[7]`
+  respectively, on the execution edge. Supply synchronous inputs.
+- `0xE0–0xEF` jumps to the low four bits of the instruction if the stored
+  bit is high. Otherwise execution continues at the next address. The bit
+  persists until the next SAMPLE, STOP, reset or halt.
+- All other bytes starting with binary 11 halt and clear the pattern pins
+  and busy. Use `0xC0` for HALT. Older programs using the newly assigned
+  bytes as HALT need updating.
 
 Invalid jumps, fetching an unwritten word and falling through address 15
 stop safely. A fifth counter bit distinguishes address 16 from zero.
@@ -68,6 +79,19 @@ For a square wave, write these five bytes in order, one rising edge per row.
 
 Launch and observe `uo_out[2]`. High lasts 1 + 3 clocks. Low lasts
 1 + 2 + 1 clocks because JMP also takes a clock. Frequency is clock / 8.
+
+### Traffic light example
+
+Load `01 C8 E4 81 02 40 04 41 80` in hex starting at address zero and
+pulse RUN. Set input 0 low after loading. Outputs 2, 3 and 4 represent
+green, yellow and red. Green stays on while the program polls input 0
+every three clocks. Raise input 0 until yellow appears, then release it.
+Yellow lasts two clocks and red lasts four, including the jump back.
+A held request repeats the sequence. Requests between samples can be missed.
+
+This is a simulation example. A physical button would need synchronization
+and debouncing. The [program](../test/traffic_light.py) uses clock ticks,
+not seconds.
 
 ### UART mode (program bit low)
 

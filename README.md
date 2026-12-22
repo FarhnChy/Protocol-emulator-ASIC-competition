@@ -5,6 +5,10 @@ The chip executes 16-byte programs to control six pins and has a separate
 fixed 8N1 UART transmitter. Try the [square-wave example](docs/info.md#pin-sequencer).
 UART receive, SPI, and I2C are future work.
 
+The [traffic light example](docs/info.md#traffic-light-example) shows how
+a loaded program can read a signal and decide what to do next. Green stays
+on until a request is detected, then yellow and red follow before green returns.
+
 - [Competition rules and agreed scope](COMPETITION_RULES.md)
 - [Baseline setup, provenance, checks, and workflow instructions](docs/baseline.md)
 - [Project datasheet](docs/info.md)

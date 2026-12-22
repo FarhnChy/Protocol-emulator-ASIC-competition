@@ -26,5 +26,5 @@ to the beginning and holds the previous high level. The same byte repeats
 every 12 clocks until STOP. This example has no message buffer.
 
 Run `python test/check_uart_program.py` for all 256 byte encodings.
-The Yosys script now generates 140 bounded checks. The ninth Cocotb test
+The programmed UART Cocotb test
 decodes two frames each for five bytes and checks that the fixed TX is idle.
