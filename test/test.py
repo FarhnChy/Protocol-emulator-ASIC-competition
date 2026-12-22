@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
 import cocotb
+from uart_program import uart_program
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
@@ -217,3 +218,21 @@ async def test_safe_fetch(dut):
     assert await execute_cycle(dut) == 3
     assert await execute_cycle(dut) == 11
     assert await execute_cycle(dut) == 1
+
+
+@cocotb.test()
+async def test_programmed_uart(dut):
+    await initialize(dut)
+    for byte in (0x41, 0xA6, 0x00, 0xFF, 0x55):
+        await launch(dut, uart_program(byte))
+        for _ in range(2):
+            samples = []
+            for _ in range(12):
+                bus = await execute_cycle(dut)
+                assert bus in (3, 7)  # Busy, fixed TX idle, only pin 2 toggles.
+                samples.append(bus >> 2)
+            assert samples[:2] == [1, 0]
+            assert samples[10:] == [1, 1]
+            received = int("".join(map(str, reversed(samples[2:10]))), 2)
+            assert received == byte
+        assert await execute_cycle(dut, 4) == 1

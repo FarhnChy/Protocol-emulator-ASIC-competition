@@ -3,6 +3,9 @@ python test/check_loader.py | yosys -Q -s -
 """
 
 
+from uart_program import uart_program
+
+
 def check(depth, stimulus, expected):
     # Step 1 applies reset. Each step observes the state BEFORE its clock edge.
     print(
@@ -46,6 +49,9 @@ def main():
         ([63, 0xC0], [255, 1, 1]),
         ([1, 0x90], [7, 1]),
         ([1], [7, 1]),
+        # 'A' in 8N1, least significant bit first. Check the next start too.
+        (uart_program(0x41), [7, 3, 7, 3, 3, 3, 3, 3, 7, 3, 7, 7, 7, 3]),
+        (uart_program(0xA6), [7, 3, 3, 7, 7, 3, 3, 7, 3, 7, 7, 7]),
     ]:
         stimulus = "-set uio_in 0"
         for i, byte in enumerate(program):
