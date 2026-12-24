@@ -9,18 +9,140 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-This baseline keeps the official Tiny Tapeout example hardware unchanged.
-The eight dedicated outputs show the low eight bits of `ui_in + uio_in`.
-All bidirectional pins remain inputs (`uio_oe = 0`), and `uio_out = 0`.
-The example is combinational and does not use clock, reset, or enable.
-It is not yet a programmable protocol emulator.
+### Program storage
+
+The host can load 16 bytes. Supply a
+synchronous clock and hold all inputs stable around each rising edge.
+After selection or power loss, clock once with `rst_n=0`, then release reset
+and reload. Reset clears the 16 valid flags. The 128 data bits need no reset
+because unwritten words read as zero. Reset takes priority over all writes.
+
+1. With `uio_in=0`, wait for busy to go low. Stop any loop first.
+2. Set `uio_in[7]=1` for programming. Bits 5 through 1 select address 0–15.
+   Addresses 16–31 read zero and ignore writes.
+3. Place a byte on `ui_in` and assert `uio_in[6]` for one rising edge.
+   Holding write high writes on every eligible edge.
+4. Clear bit 6. The selected byte appears combinationally on `uo_out`.
+   Sample after settling. For example, to store 0xA6 at address 3, drive
+   `ui_in=0xA6` and `uio_in=0xC6`, clock once, then read with `uio_in=0x86`.
+5. Return `uio_in` to zero. No instructions run automatically.
+
+Programming masks UART start. An active frame owns the pins through the
+stop interval. A write on the edge clearing busy is ignored, even though
+readback becomes visible after that edge. Readback shares TX and busy pins,
+so isolate any external UART receiver during programming. All bidirectional
+drivers remain off. After a reset edge the dedicated outputs show 0x01
+while reset is held.
+
+### Pin sequencer
+
+While idle, pulse `uio_in=0x02` for one clock, then return to zero. Busy
+(`uo_out[1]`) rises at launch. The next rising edge executes word 0.
+Holding RUN cannot restart a halted program. Pulse `uio_in=0x04` to stop,
+even during a wait. Stop preserves memory. Reset also invalidates memory.
+While running, UART TX stays high, and UART starts and host writes are
+ignored. Release requests before returning to idle. Readback can drive
+all six pattern pins during programming, so isolate sensitive loads.
+
+### Programmable tick period
+
+While both engines are idle, drive `uio_in=01hhhhh0` (binary) for one
+rising edge. The five h bits followed by the eight bits of `ui_in` encode
+D minus one. D ranges from 1 to 8192 clocks per tick. For example,
+`uio_in=0x42` and `ui_in=0xB1` select 434 clocks. Writes during execution
+or fixed UART transmission are ignored. STOP and HALT preserve D. Reset
+restores D=1. Neither loading nor the fixed UART uses this divider.
+
+Word zero executes one clock after RUN. Subsequent ticks occur every D
+rising edges, including WAIT countdowns, SAMPLE, branches and HALT.
+STOP and reset still act on the next rising edge. The examples below
+assume D=1. Multiply their sequencer durations by D for other settings.
+
+### Instruction encoding
+
+Bits 7–6 select an operation. Bits 5–0 hold its operand.
+
+| Bits | Operation | Effect |
+| --- | --- | --- |
+| 00 | SET | Copy operand to `uo_out[7:2]` in one clock. Hold until changed or stopped. |
+| 01 | WAIT | Keep the pins unchanged for operand + 1 clocks (1–64). |
+| 10 | JMP | Spend one clock selecting address 0–15. |
+| 11 | Extended | Decode the full byte as described below. |
+
+Each extended instruction takes one tick.
+
+- `0xC8–0xCF` SAMPLE stores one bit from `ui_in[0]` through `ui_in[7]`
+  respectively, on the execution edge. Supply synchronous inputs.
+- `0xE0–0xEF` jumps to the low four bits of the instruction if the stored
+  bit is high. Otherwise execution continues at the next address. The bit
+  persists until the next SAMPLE, STOP, reset or halt.
+- All other bytes starting with binary 11 halt and clear the pattern pins
+  and busy. Use `0xC0` for HALT. Older programs using the newly assigned
+  bytes as HALT need updating.
+
+Invalid jumps, fetching an unwritten word and falling through address 15
+stop safely. A fifth counter bit distinguishes address 16 from zero.
+
+For a square wave, write these five bytes in order, one rising edge per row.
+
+| Address | uio_in | ui_in | Action |
+| --- | --- | --- | --- |
+| 0 | 0xC0 | 0x01 | SET pin 0 high |
+| 1 | 0xC2 | 0x42 | WAIT 3 |
+| 2 | 0xC4 | 0x00 | SET all low |
+| 3 | 0xC6 | 0x41 | WAIT 2 |
+| 4 | 0xC8 | 0x80 | JMP 0 |
+
+Launch and observe `uo_out[2]`. High lasts 1 + 3 clocks. Low lasts
+1 + 2 + 1 clocks because JMP also takes a clock. Frequency is clock / 8.
+
+### Traffic light example
+
+Load `01 C8 E4 81 02 40 04 41 80` in hex starting at address zero and
+pulse RUN. Set input 0 low after loading. Outputs 2, 3 and 4 represent
+green, yellow and red. Green stays on while the program polls input 0
+every three clocks. Raise input 0 until yellow appears, then release it.
+Yellow lasts two clocks and red lasts four, including the jump back.
+A held request repeats the sequence. Requests between samples can be missed.
+
+This is a simulation example. A physical button would need synchronization
+and debouncing. The [program](../test/traffic_light.py) uses clock ticks,
+not seconds.
+
+### UART mode (program bit low)
+
+The transmitter sends one low start bit, eight data bits (LSB first), and
+one high stop bit, with no parity. TX stays high between frames.
+
+| Signal | Function |
+| --- | --- |
+| `ui_in[7:0]` | Byte to send |
+| `uio_in[0]` | Start request |
+| `uo_out[0]` | UART TX |
+| `uo_out[1]` | Busy |
+| `uo_out[7:2]`, `uio_out[7:0]` | Driven low |
+| `uio_oe[7:0]` | Driven low, so all bidirectional pins are inputs |
+
+Drive start and data synchronously to `clk`. A rising edge with start high
+while idle captures the byte and starts the frame. The transmitter ignores
+requests while busy and clears busy at the end of the stop interval. A
+request held high is accepted on the next rising edge after busy clears.
+A rising edge with `rst_n` low aborts the frame, drives TX high, and clears busy.
+
+`CYCLES_PER_BIT` is an integer elaboration parameter of at least 1. Baud is
+clock frequency in Hz divided by this parameter. The wrapper uses 4 for a
+short simulation. Choosing a physical clock and baud divider requires a
+separate timing check. Asynchronous host signals will need synchronization
+and a handshake that keeps the entire byte stable during capture.
 
 ## How to test
 
-Run the Cocotb test in `test/` using `make -B`, then
-`python -m cocotb_tools.check_results results.xml`.
-The unchanged test applies reset, drives 20 and 30, and checks for 50.
-See [baseline.md](baseline.md) for setup, provenance, and GitHub Actions steps.
+The Cocotb suite checks the byte and the TX and busy levels every cycle of
+each frame. It also exercises requests during busy, repeated transfers, and
+reset recovery. See the [test guide](../test/README.md) for commands and results.
+
+For the loader, compare readback against the bytes written, including after
+invalid accesses, interrupted writes, and reset.
 
 ## External hardware
 

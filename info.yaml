@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
-  title:        "Protocol emulator baseline" # Project title
+  title:        "Programmable pin sequencer" # Project title
   author:       "Farhan Chowdhury" # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Unmodified Tiny Tapeout example adder for the CMOS5L flow baseline"
+  description:  "16-byte programmable six-pin sequencer and fixed 8N1 UART TX"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
 
@@ -18,39 +18,42 @@ project:
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
+    - "uart_tx.v"
+    - "program_store.v"
+    - "sequencer.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "UART / program data 0"
+  ui[1]: "UART / program data 1"
+  ui[2]: "UART / program data 2"
+  ui[3]: "UART / program data 3"
+  ui[4]: "UART / program data 4"
+  ui[5]: "UART / program data 5"
+  ui[6]: "UART / program data 6"
+  ui[7]: "UART / program data 7"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "UART TX / Readback 0"
+  uo[1]: "Busy / Readback 1"
+  uo[2]: "Pin 0 / Readback 2"
+  uo[3]: "Pin 1 / Readback 3"
+  uo[4]: "Pin 2 / Readback 4"
+  uo[5]: "Pin 3 / Readback 5"
+  uo[6]: "Pin 4 / Readback 6"
+  uo[7]: "Pin 5 / Readback 7"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "UART start request (input)"
+  uio[1]: "Run / Address 0"
+  uio[2]: "Stop / Address 1"
+  uio[3]: "Address 2"
+  uio[4]: "Address 3"
+  uio[5]: "Address 4"
+  uio[6]: "Write enable"
+  uio[7]: "Program mode"
 
 # Do not change!
 yaml_version: 6
