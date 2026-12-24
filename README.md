@@ -1,96 +1,147 @@
-# Programmable protocol emulator ASIC
+# Programmable Protocol Emulator
 
-A 16-byte program controls six digital outputs on a Tiny Tapeout IHP CMOS5L
-design for the Jane Street competition. Load a new program to switch from a
-square wave to a repeating UART byte or a traffic light that reacts to an input.
+**Farhan Chowdhury** | Jane Street ASIC competition | Tiny Tapeout IHP CMOS5L
 
-[Assembler guide](docs/assembler.md) · [Pinout and instructions](docs/info.md) · [Verification](test/README.md) · [Competition scope](COMPETITION_RULES.md)
+Once a chip is fabricated, how do you teach it a new protocol?
 
-## See a waveform in five instructions
+My approach is to put the timing and pin changes in a tiny program. I can
+load 16 bytes, run them, then stop and load something completely different.
+The same six output pins can send a UART character, generate a square wave,
+or control a traffic light that responds to an input.
 
-Run this from the repository root with Python 3.11 or newer.
+**Current stage** — The programmable engine works in RTL simulation.
+I haven't tested it on fabricated silicon.
+
+[Run an example](#try-it-in-five-instructions) · [See the tests](#how-i-check-it) · [What's next](#what-im-working-on-next)
+
+## What can it do?
+
+| Demo | What to watch | What it shows |
+| --- | --- | --- |
+| [Square wave](test/pulse.asm) | Output 2 alternates high and low | Precise timing with a loop |
+| [UART transmitter](docs/programmed-uart.md) | Output 2 sends the letter **A** repeatedly | A program can produce a serial data frame |
+| [Traffic light](test/traffic.asm) | Outputs 2, 3 and 4 represent green, yellow and red | The program can read input 0 and decide when to change state |
+
+I started with a dedicated UART transmitter on output 0. The interesting
+part of the second demo is that it sends the same kind of signal on output 2
+using ordinary pin instructions. The processor never needs a UART instruction.
+
+## Try it in five instructions
+
+Start with [pulse.asm](test/pulse.asm). Each line fits in one byte.
+
+```asm
+loop: SET 1     # Turn output 2 on
+      WAIT 3    # Keep it on for three more ticks
+      SET 0     # Turn it off
+      WAIT 2    # Keep it off for two more ticks
+      JMP loop  # Go back to the start
+```
+
+Why are the waits different? The jump takes one tick while the output is
+still low. Both halves of the wave end up exactly four ticks long.
+
+```text
+Tick          1   2   3   4   5   6   7   8  |  1
+Instruction  SET WAIT  -   -  SET WAIT  -  JMP | SET
+Output 2      1   1   1   1   0   0   0   0  |  1
+```
+
+From the repository root, run the assembler with Python 3.11 or newer.
+You can do this without a board or a Verilog simulator.
 
 ```sh
 python test/assembler.py test/pulse.asm --divider 500
 ```
 
-The command translates [pulse.asm](test/pulse.asm) into a CSV of host pin
-values and expected readbacks. Each row takes one rising clock edge. The
-tool prints the transactions for a host to apply. It does not drive a board.
+The first three lines should look like this.
 
-```asm
-loop: SET 1
-      WAIT 3
-      SET 0
-      WAIT 2
-      JMP loop
+```csv
+uio_in,ui_in,expected_uo_out
+0x42,0xF3,0x01
+0xC0,0x01,0x01
 ```
 
-After RUN, the first SET executes on the next rising edge. Here is what
-a logic analyzer should show on output 2. Each column is one sequencer tick.
+Each data row describes one rising clock edge. The first sets the speed.
+The next writes `SET 1` to address zero. The remaining rows finish loading
+the program, check the memory contents and start execution. The tool prints
+the pin values a host should drive. A board driver is still on my roadmap.
+
+At a 50 MHz clock, a divider of 500 gives one tick every 10 microseconds.
+Eight ticks make an 80-microsecond period, or **12.5 kHz**. Try changing
+the divider to 1,000. The same program now produces **6.25 kHz**.
+
+[Follow the loading and waveform guide](docs/assembler.md)
+
+## Send a UART character
+
+```sh
+python test/uart_program.py 0x41 --divider 434
+```
+
+`0x41` is ASCII **A**. At 50 MHz, 434 clocks per bit gives about
+115,207 baud, close to the standard 115,200 setting. Read the eight
+data bits from left to right, least significant bit first.
 
 ```text
-Tick          1   2   3   4   5   6   7   8 | 1   2
-Instruction  SET WAIT  -   -  SET WAIT  -  JMP|SET WAIT
-uo_out[2]     1   1   1   1   0   0   0   0 | 1   1
+Idle | Start |      Data       | Stop | Jump
+  1  |   0   | 1 0 0 0 0 0 1 0 |   1  |  1
 ```
 
-The jump takes the fourth low tick. At a 50 MHz input clock and 500
-clocks per tick, each tick lasts 10 microseconds. The resulting square
-wave has a period of 80 microseconds and a frequency of **12.5 kHz**.
+Change `0x41` to `0x42` to send **B**. The generated program repeats one
+byte until stopped. [See the UART walkthrough](docs/programmed-uart.md).
 
-## Try another program
+## Inside the chip
 
-| Example | Command | Expected behavior |
-| --- | --- | --- |
-| [Programmed UART](docs/programmed-uart.md) | `python test/uart_program.py 0x41 --divider 434` | Repeating ASCII A on output 2, 8N1 at about 115,207 baud with a 50 MHz clock |
-| [Traffic light](test/traffic.asm) | `python test/assembler.py test/traffic.asm` | Sample input 0 and branch from green to yellow and red on outputs 2 through 4 |
+| Part | What it does |
+| --- | --- |
+| [Host interface](src/project.v) | Accepts program bytes, sets the speed and handles RUN and STOP. |
+| [Instruction memory](src/program_store.v) | Stores 16 bytes and tracks which addresses have been written since reset. |
+| [Sequencer](src/sequencer.v) | Tracks the next instruction, counts down delays and updates six outputs. |
+| [Dedicated UART](src/uart_tx.v) | Sends a byte independently of the program memory at four clocks per bit. |
 
-For simulation, follow the [Cocotb setup](test/README.md) and inspect
-`test/tb.fst`. The traffic light runs at digital simulation speeds.
-Slow the input clock for a visible LED demo.
+The sequencer has six instructions. **SET** changes the pins, **WAIT** holds
+them steady and **JMP** selects the next address. **SAMPLE** saves one input
+bit, **JHIGH** jumps if that bit was high and **HALT** stops the program.
 
-## How the hardware works
+One tick can last 1 to 8,192 clocks. STOP still works on the next clock edge
+and keeps the program. Reset invalidates memory and restores one clock per
+tick. The assembler fills spare addresses with HALT so a shorter replacement
+program can't accidentally run the end of an older one.
 
-```text
-Host writes --> 16 x 8 program store --> instruction decoder --> six output pins
-                       ^                       |
-                       |                       |
-                  program counter <---- jump or sampled input
-                                               ^
-Clock --> programmable counter --> tick -------+
-```
+During loading, the output pins carry memory readback. Keep sensitive devices
+disconnected or disabled until loading is complete.
 
-- [Wrapper](src/project.v) selects the host interface or running engine.
-  During programming the output bus carries readback. Isolate sensitive loads.
-- [Program store](src/program_store.v) tracks which addresses have been written.
-  Reset invalidates all words. The assembler pads short programs with HALT
-  so a reload cannot fall through into old instructions.
-- [Sequencer](src/sequencer.v) executes SET, WAIT, JMP, SAMPLE, JHIGH and HALT.
-  Each tick takes 1 to 8,192 clock cycles. STOP acts on the next rising edge
-  and preserves memory and speed. Reset restores one clock per tick.
-- [Fixed UART TX](src/uart_tx.v) uses output 0 and four clocks per bit.
-  The programmable UART example uses the sequencer on output 2 instead.
-  Output 1 reports busy while either engine runs.
+[Pin map and instruction encoding](docs/info.md) · [Tile configuration](info.yaml) · [Timing constraints](src/config.json)
 
-## Verification and scope
+## How I check it
 
-Run the host checks without a simulator.
+Run these two Python checks to test the assembler, divider settings and
+all 256 possible UART byte values.
 
 ```sh
 python test/check_assembler.py
 python test/check_uart_program.py
 ```
 
-[RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml) exercise the design in Icarus
-Verilog. The [physical workflow](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml) builds the
-layout, runs gate-level tests and checks the design against Tiny Tapeout rules.
-The [project configuration](info.yaml) requests 6 x 4 tiles. The 20 ns
-[clock target](src/config.json) is a design constraint. Physical hardware
-has not been validated.
+The [Cocotb tests](test/test.py) drive the chip's input pins and check the
+outputs after each clock edge. They cover reset, reloading, invalid jumps,
+branching and UART bit timing. To inspect the signals yourself, follow the
+[simulation setup](test/README.md) and open `test/tb.fst`.
 
-UART reception, SPI, I2C and a board-connected loader remain future work.
+- [RTL simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml) checks the Verilog behavior.
+- [Physical design](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml) builds the layout, tests the synthesized circuit and runs Tiny Tapeout precheck.
 
-Based on the [official Tiny Tapeout template](https://github.com/TinyTapeout/ttihp-verilog-template).
-See [baseline notes](docs/baseline.md) for provenance. AI assistance contributed
-to the RTL, host tools, tests and documentation.
+The design targets **6 × 4 tiles** and a **20 ns clock period**. Those are
+design targets. Silicon measurements will have to wait for fabrication.
+
+## What I'm working on next
+
+1. **SPI** — Demonstrate a short transfer and verify when the receiver samples each bit.
+2. **Board loading** — Apply the assembler's output from a microcontroller and verify readback before RUN.
+3. **Input and bus support** — Explore UART reception and the ability to release a line for I²C.
+4. **Submission checks** — Review timing and area, finalize the pinout and document a repeatable demo.
+
+[Competition scope](COMPETITION_RULES.md) · [Original template](https://github.com/TinyTapeout/ttihp-verilog-template) · [Project setup](docs/baseline.md)
+
+I used AI assistance for RTL development, Python tools, verification and documentation.
