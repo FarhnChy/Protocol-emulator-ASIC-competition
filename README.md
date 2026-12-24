@@ -19,6 +19,7 @@ I haven't tested it on fabricated silicon.
 | Demo | What to watch | What it shows |
 | --- | --- | --- |
 | [Square wave](test/pulse.asm) | Output 2 alternates high and low | Precise timing with a loop |
+| [SPI mode 0](docs/spi.md) | Outputs 2, 3 and 4 carry clock, data and chip select | Send one byte, most significant bit first |
 | [UART transmitter](docs/programmed-uart.md) | Output 2 sends the letter **A** repeatedly | A program can produce a serial data frame |
 | [Traffic light](test/traffic.asm) | Outputs 2, 3 and 4 represent green, yellow and red | The program can read input 0 and decide when to change state |
 
@@ -100,7 +101,8 @@ byte until stopped. [See the UART walkthrough](docs/programmed-uart.md).
 | [Sequencer](src/sequencer.v) | Tracks the next instruction, counts down delays and updates six outputs. |
 | [Dedicated UART](src/uart_tx.v) | Sends a byte independently of the program memory at four clocks per bit. |
 
-The sequencer has six instructions. **SET** changes the pins, **WAIT** holds
+The sequencer has seven instructions. **PULSE** generates two clock phases with stable data.
+**SET** changes the pins, **WAIT** holds
 them steady and **JMP** selects the next address. **SAMPLE** saves one input
 bit, **JHIGH** jumps if that bit was high and **HALT** stops the program.
 
@@ -137,7 +139,7 @@ design targets. Silicon measurements will have to wait for fabrication.
 
 ## What I'm working on next
 
-1. **SPI** — Demonstrate a short transfer and verify when the receiver samples each bit.
+1. **SPI** — Check physical timing and design a safe chip-select interface for a board demo.
 2. **Board loading** — Apply the assembler's output from a microcontroller and verify readback before RUN.
 3. **Input and bus support** — Explore UART reception and the ability to release a line for I²C.
 4. **Submission checks** — Review timing and area, finalize the pinout and document a repeatable demo.

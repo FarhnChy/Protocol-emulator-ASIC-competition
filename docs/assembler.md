@@ -58,7 +58,8 @@ such as `loop:`. Addresses start at zero. Integers can be decimal, hex
 | Source | Byte | Effect |
 |---|---|---|
 | SET n | n | Set uo_out[7:2] to n (0..63) |
-| WAIT n | 0x40 + n - 1 | Hold for another 1..64 clocks |
+| WAIT n | 0x40 + n - 1 | Wait another 1..64 ticks |
+| PULSE n | 0xD0 + n | Drive n (0..15) on outputs 6..3 and pulse output 2 low then high, one tick each |
 | JMP target | 0x80 + address | Jump to a label or instruction address |
 | SAMPLE n | 0xC8 + n | Capture synchronous ui_in[n] (0..7) |
 | JHIGH target | 0xE0 + address | Jump if the saved sample is high |

@@ -3,9 +3,23 @@ from pathlib import Path
 
 from assembler import assemble, divider_command, transactions
 from traffic_light import PROGRAM
+from spi_program import spi_source
 
 
 class AssemblerTests(unittest.TestCase):
+    def test_spi(self):
+        for value in range(256):
+            words = assemble(spi_source(value))
+            self.assertEqual(words, [4] + [0xD0 | ((value >> i) & 1)
+                                          for i in range(7, -1, -1)] + [0, 4, 128])
+        for value in (-1, 256):
+            with self.assertRaises(ValueError):
+                spi_source(value)
+        self.assertEqual(assemble("PULSE 15"), [0xDF])
+        for bad in ("PULSE -1", "PULSE 16"):
+            with self.assertRaises(ValueError):
+                assemble(bad)
+
     def test_examples(self):
         for name, expected in [("traffic", PROGRAM), ("pulse", [1, 66, 0, 65, 128])]:
             source = Path(__file__).with_name(name + ".asm").read_text()

@@ -69,7 +69,13 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | 10 | JMP | Spend one clock selecting address 0–15. |
 | 11 | Extended | Decode the full byte as described below. |
 
-Each extended instruction takes one tick.
+Extended instructions take one tick except PULSE, which takes two.
+
+- `0xD0` through `0xDF` (previously HALT aliases) put the low nibble
+  on `uo_out[6:3]`. Output 7
+  goes low. Output 2 goes low for one tick, then high for one tick.
+  It returns low when the next instruction executes unless that
+  instruction explicitly drives it high. STOP and reset abort either phase.
 
 - `0xC8–0xCF` SAMPLE stores one bit from `ui_in[0]` through `ui_in[7]`
   respectively, on the execution edge. Supply synchronous inputs.

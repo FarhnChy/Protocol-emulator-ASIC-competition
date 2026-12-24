@@ -10,6 +10,7 @@ OPS = {
     "WAIT": (0x40, 1, 64),
     "JMP": (0x80, 0, 15),
     "SAMPLE": (0xC8, 0, 7),
+    "PULSE": (0xD0, 0, 15),
     "JHIGH": (0xE0, 0, 15),
 }
 HALT = 0xC0

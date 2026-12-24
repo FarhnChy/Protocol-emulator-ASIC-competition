@@ -4,7 +4,8 @@ python test/check_loader.py | yosys -Q -s -
 
 
 from pathlib import Path
-from assembler import transactions
+from assembler import assemble, transactions
+from spi_program import spi_source
 from uart_program import uart_program
 from traffic_light import PROGRAM
 
@@ -74,6 +75,11 @@ def main():
 
     # Four high clocks, four low clocks (including JMP), then repeat.
     for program, trace in [
+        # Mode 0, A6 MSB first. Check the return to idle and next frame.
+        (assemble(spi_source(0xA6)), [19, 11,15, 3,7, 11,15, 3,7, 3,7,
+                                     11,15, 11,15, 3,7, 3,19,19,19,11,15]),
+        ([0xDF], [123, 127, 1]),  # invalid fetch must wait for the rising phase
+        ([0xD1, 0x40, 0xC0], [11, 15, 11, 1]),
         (PROGRAM, [7]*6 + [11]*2 + [19]*4 + [7]),
         ([1, 0x42, 0, 0x41, 0x80], [7]*4 + [3]*4 + [7, 7]),
         ([63, 0xC0], [255, 1, 1]),

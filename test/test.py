@@ -4,6 +4,7 @@ from pathlib import Path
 
 import cocotb
 from assembler import transactions
+from spi_program import spi_source
 from uart_program import uart_program
 from traffic_light import PROGRAM
 from cocotb.clock import Clock
@@ -192,6 +193,43 @@ async def launch(dut, program):
     for address, byte in enumerate(program):
         assert await host_cycle(dut, address, write=byte) == byte
     assert await execute_cycle(dut, 0x02) == 3  # TX idle, busy, pins low
+
+
+@cocotb.test()
+async def test_spi_mode0(dut):
+    await initialize(dut)
+    for byte, divider in [(0xA6, 3), (0, 1), (255, 2), (0x55, 1)]:
+        for command, data, expected in transactions(spi_source(byte), divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        for _ in range(2):
+            received = 0
+            for tick in range(20):
+                for _clock in range(divider):
+                    bus = await execute_cycle(dut)
+                    assert bus & 0xE3 == 3
+                    sclk, mosi, cs_n = (bus >> 2) & 1, (bus >> 3) & 1, (bus >> 4) & 1
+                    assert cs_n == (tick == 0 or tick >= 18)
+                    assert sclk == (2 <= tick <= 16 and tick % 2 == 0)
+                    if 1 <= tick <= 16:
+                        assert mosi == (byte >> (7 - (tick-1)//2)) & 1
+                    if sclk and _clock == 0:
+                        received = (received << 1) | mosi
+            assert received == byte
+        assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
+async def test_pulse_abort(dut):
+    await initialize(dut)
+    for reset in (False, True):
+        await launch(dut, [0xDF, 0xC0])
+        assert await execute_cycle(dut) == 123
+        if reset:
+            assert await execute_cycle(dut) == 127
+        assert await execute_cycle(dut, 0 if reset else 4, reset=reset) == 1
+        await launch(dut, [1, 0xC0])
+        assert await execute_cycle(dut) == 7
+        assert await execute_cycle(dut) == 1
 
 
 @cocotb.test()
