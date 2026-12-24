@@ -22,6 +22,15 @@ def main():
     print("read_verilog src/project.v src/uart_tx.v src/program_store.v src/sequencer.v")
     print("prep -top tt_um_example -flatten")
     print("memory_map; opt; check -assert")
+    # Divide by three. SET 1, WAIT 2, SET 2, HALT. Ignore a live rate change.
+    divided = "-set uio_in 0 -set ui_in 0 -set-at 2 uio_in 64 -set-at 2 ui_in 2"
+    for i, word in enumerate([1, 65, 2, 192]):
+        divided += f" -set-at {3+i} uio_in {192+2*i} -set-at {3+i} ui_in {word}"
+    divided += " -set-at 7 uio_in 2 -set-at 9 uio_in 64"
+    for i, bus in enumerate([3] + [7]*9 + [11]*3 + [1]):
+        check(8+i, divided, bus)
+    check(11, divided + " -set-at 10 uio_in 4", 1)
+    check(11, divided + " -set-at 10 rst_n 0", 1)
     # Run a loop, STOP, then replace it without reset. Check each host edge.
     stimulus = "-set uio_in 0 -set ui_in 0"
     edge = 2

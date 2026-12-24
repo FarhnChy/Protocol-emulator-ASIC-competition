@@ -24,6 +24,15 @@ module tt_um_example (
   wire programming = uio_in[7] && !busy && !running && rst_n;
   wire run_command = uio_in == 8'h02;
   reg previous_run;
+  // Idle command 01hhhhh0 and ui_in carry a 13-bit tick period minus one.
+  reg [12:0] reload;
+  always @(posedge clk) begin
+    if (!rst_n)
+      reload <= 13'd0;
+    else if (!busy && !running && uio_in[7:6] == 2'b01 && !uio_in[0])
+      reload <= {uio_in[5:1], ui_in};
+  end
+
   always @(posedge clk)
     previous_run <= rst_n && run_command;
 
@@ -53,6 +62,7 @@ module tt_um_example (
   );
 
   sequencer engine (
+      .reload(reload),
       .clk(clk),
       .rst_n(rst_n),
       .run(run_command && !previous_run && !busy),

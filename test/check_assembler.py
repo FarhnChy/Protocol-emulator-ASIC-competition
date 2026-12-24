@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from assembler import assemble, transactions
+from assembler import assemble, divider_command, transactions
 from traffic_light import PROGRAM
 
 
@@ -20,9 +20,18 @@ class AssemblerTests(unittest.TestCase):
     def test_image(self):
         image = [0] + [192]*15
         self.assertEqual(list(transactions("SET 0")),
-                         [(192 + 2*i, b, b) for i, b in enumerate(image)] +
+                         [(64, 0, 1)] + [(192 + 2*i, b, b) for i, b in enumerate(image)] +
                          [(128 + 2*i, 0, b) for i, b in enumerate(image)] +
                          [(2, 0, 3)])
+
+    def test_dividers(self):
+        for n in range(1, 8193):
+            cmd, data = divider_command(n)
+            self.assertEqual(cmd & 0xC1, 0x40)
+            self.assertEqual(((cmd & 62) << 7) + data + 1, n)
+        for n in (0, 8193):
+            with self.assertRaises(ValueError):
+                next(transactions("HALT", n))
 
     def test_errors_before_first_write(self):
         for source in ["", "# comment", "SET -1", "SET 64", "WAIT 0", "WAIT 65",

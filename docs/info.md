@@ -44,6 +44,22 @@ While running, UART TX stays high, and UART starts and host writes are
 ignored. Release requests before returning to idle. Readback can drive
 all six pattern pins during programming, so isolate sensitive loads.
 
+### Programmable tick period
+
+While both engines are idle, drive `uio_in=01hhhhh0` (binary) for one
+rising edge. The five h bits followed by the eight bits of `ui_in` encode
+D minus one. D ranges from 1 to 8192 clocks per tick. For example,
+`uio_in=0x42` and `ui_in=0xB1` select 434 clocks. Writes during execution
+or fixed UART transmission are ignored. STOP and HALT preserve D. Reset
+restores D=1. Neither loading nor the fixed UART uses this divider.
+
+Word zero executes one clock after RUN. Subsequent ticks occur every D
+rising edges, including WAIT countdowns, SAMPLE, branches and HALT.
+STOP and reset still act on the next rising edge. The examples below
+assume D=1. Multiply their sequencer durations by D for other settings.
+
+### Instruction encoding
+
 Bits 7–6 select an operation. Bits 5–0 hold its operand.
 
 | Bits | Operation | Effect |
@@ -53,7 +69,7 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | 10 | JMP | Spend one clock selecting address 0–15. |
 | 11 | Extended | Decode the full byte as described below. |
 
-Each extended instruction takes one clock.
+Each extended instruction takes one tick.
 
 - `0xC8–0xCF` SAMPLE stores one bit from `ui_in[0]` through `ui_in[7]`
   respectively, on the execution edge. Supply synchronous inputs.

@@ -21,7 +21,8 @@ not connect to a board. Edit a copy of either example to change the program.
    UART frame can finish.
 2. Drive each CSV row's uio_in and ui_in before a rising edge. Keep them
    stable while reading uo_out after the edge settles. The first 16 rows
-   write all words, including HALT padding. The next 16 read them back.
+   after the divider command write all words, including HALT padding.
+   The next 16 read them back.
    On mismatch, abort before RUN, reset and reload. Readback shares the
    waveform pins, so keep downstream devices disabled during loading.
 3. The final row pulses RUN for one edge. Return uio_in to zero before
@@ -31,7 +32,10 @@ not connect to a board. Edit a copy of either example to change the program.
 
 ## What to expect on a logic analyzer
 
-Each column shows settled values after a rising edge for pulse.asm.
+Each column shows settled values after a rising edge for pulse.asm with
+the default divider of 1. Try `python test/assembler.py test/pulse.asm --divider 10`
+to hold each column after RUN for ten clocks. The first CSV row sets the
+divider and checks the idle bus value. There is no divider readback.
 
 ```text
 edge       RUN  1  2  3  4  5  6  7  8  9

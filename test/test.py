@@ -286,3 +286,38 @@ async def test_programmed_uart(dut):
             received = int("".join(map(str, reversed(samples[2:10]))), 2)
             assert received == byte
         assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
+async def test_divided_uart(dut):
+    await initialize(dut)
+    # 434 clocks per bit at 50 MHz, including the idle and JMP slots.
+    assert await execute_cycle(dut, 0x42, data=0xB1) == 1
+    await launch(dut, uart_program(0x41))
+    for bit in [1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1]:
+        for clock in range(434):
+            command = 0x40 if clock == 1 else 0  # ignored while running
+            assert await execute_cycle(dut, command) == 3 + 4 * bit
+    assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
+async def test_divider_control(dut):
+    await initialize(dut)
+    assert await execute_cycle(dut, 0x40, data=2) == 1
+    await launch(dut, [1, 0x41, 2, 0xC0])
+    for expected in [7]*9 + [11]*3 + [1]:
+        assert await execute_cycle(dut) == expected
+    assert await execute_cycle(dut, 0x7E, data=255) == 1
+    await launch(dut, [1, 2, 0xC0])
+    for _ in range(8192):
+        assert await execute_cycle(dut) == 7
+    assert await execute_cycle(dut) == 11
+    assert await execute_cycle(dut, 4) == 1
+    assert await execute_cycle(dut, 2) == 3
+    assert await execute_cycle(dut) == 7
+    assert await execute_cycle(dut) == 7  # STOP preserved divider
+    assert await execute_cycle(dut, reset=True) == 1
+    await launch(dut, [1, 2, 0xC0])
+    for expected in [7, 11, 1]:
+        assert await execute_cycle(dut) == expected

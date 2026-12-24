@@ -57,9 +57,18 @@ def assemble(source):
     return words
 
 
-def transactions(source):
+def divider_command(divider):
+    if not 1 <= divider <= 8192:
+        raise ValueError("divider must be in 1..8192")
+    reload = divider - 1
+    return 0x40 | ((reload >> 8) << 1), reload & 255
+
+
+def transactions(source, divider=1):
     """Start idle. Yield (command, data, expected output) after each edge."""
     words = assemble(source)
+    command, data = divider_command(divider)
+    yield command, data, 1
     # STOP preserves valid bits. Replace the whole previous image.
     image = words + [HALT] * (16 - len(words))
     for address, word in enumerate(image):
@@ -72,9 +81,10 @@ def transactions(source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
+    parser.add_argument("--divider", type=int, default=1, help="clocks per tick (1..8192)")
     args = parser.parse_args()
     try:
-        rows = list(transactions(args.source.read_text(encoding="utf-8-sig")))
+        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print("uio_in,ui_in,expected_uo_out")
