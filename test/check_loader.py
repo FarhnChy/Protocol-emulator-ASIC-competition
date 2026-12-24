@@ -3,6 +3,8 @@ python test/check_loader.py | yosys -Q -s -
 """
 
 
+from pathlib import Path
+from assembler import transactions
 from uart_program import uart_program
 from traffic_light import PROGRAM
 
@@ -20,6 +22,23 @@ def main():
     print("read_verilog src/project.v src/uart_tx.v src/program_store.v src/sequencer.v")
     print("prep -top tt_um_example -flatten")
     print("memory_map; opt; check -assert")
+    # Run a loop, STOP, then replace it without reset. Check each host edge.
+    stimulus = "-set uio_in 0 -set ui_in 0"
+    edge = 2
+    pulse = Path(__file__).with_name("pulse.asm").read_text()
+    for source, trace in [(pulse, [7]*4 + [3]*4 + [7]), ("SET 2", [11, 1])]:
+        for command, data, expected in transactions(source):
+            stimulus += f" -set-at {edge} uio_in {command} -set-at {edge} ui_in {data}"
+            edge += 1
+            # Readback is combinational, keep the address selected for observation.
+            check(edge, stimulus + f" -set-at {edge} uio_in {command}", expected)
+        for expected in trace:
+            edge += 1
+            check(edge, stimulus, expected)
+        stimulus += f" -set-at {edge} uio_in 4"
+        edge += 1
+        check(edge, stimulus, 1)
+
     for address in range(16):
         read = 0x80 | (address << 1)
         byte = 0xA0 + address

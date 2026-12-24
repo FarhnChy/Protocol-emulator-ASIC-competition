@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
+from pathlib import Path
+
 import cocotb
+from assembler import transactions
 from uart_program import uart_program
 from traffic_light import PROGRAM
 from cocotb.clock import Clock
@@ -157,7 +160,7 @@ async def test_uart_owns_busy_cycles(dut):
 
 
 async def execute_cycle(dut, command=0, reset=False, data=0):
-    """Sample the entire output bus after one clock outside programming mode."""
+    """Sample the entire output bus after one clock."""
     await FallingEdge(dut.clk)
     dut.uio_in.value = command
     dut.ui_in.value = data
@@ -166,6 +169,23 @@ async def execute_cycle(dut, command=0, reset=False, data=0):
     await ReadOnly()
     assert int(dut.uio_oe.value) == int(dut.uio_out.value) == 0
     return int(dut.uo_out.value)
+
+
+@cocotb.test()
+async def test_assembled_reload(dut):
+    await initialize(dut)
+    pulse = Path(__file__).with_name("pulse.asm").read_text()
+    for source, trace in [(pulse, [7]*4 + [3]*4 + [7]), ("SET 2", [11, 1])]:
+        for command, data, expected in transactions(source):
+            assert await execute_cycle(dut, command, data=data) == expected
+        for expected in trace:
+            assert await execute_cycle(dut) == expected
+        assert await execute_cycle(dut, 4) == 1
+    assert await execute_cycle(dut, reset=True) == 1
+    for address in range(16):
+        assert await host_cycle(dut, address) == 0
+    await launch(dut, [])
+    assert await execute_cycle(dut) == 1
 
 
 async def launch(dut, program):

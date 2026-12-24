@@ -1,5 +1,7 @@
 # Protocol-emulator-ASIC-competition
-Programmable ASIC protocol emulator supporting UART, SPI, and I2C for the Jane Street Tiny Tapeout competition.
+Programmable ASIC protocol emulator for the Jane Street Tiny Tapeout competition.
+
+**Start here** with the [assembler and waveform walkthrough](docs/assembler.md).
 
 The chip executes 16-byte programs to control six pins and has a separate
 fixed 8N1 UART transmitter. Try the [square-wave example](docs/info.md#pin-sequencer).
