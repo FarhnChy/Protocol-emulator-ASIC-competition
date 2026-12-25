@@ -23,7 +23,7 @@ def read_image(path):
         if (rows[1 + address] != (0xC0 + 2 * address, word, word) or
                 rows[17 + address] != (0x80 + 2 * address, 0, word)):
             raise ValueError("invalid image at address %d" % address)
-        if 0xC1 <= word <= 0xC7:
+        if 0xC1 <= word <= 0xC7 or 0xA0 <= word <= 0xAF:
             bus = True
     launch = rows[-1]
     if launch not in ((2, 0, 3), (6, 0, 3), (0x32, 0, 3)) or bus != (launch[0] == 0x32):

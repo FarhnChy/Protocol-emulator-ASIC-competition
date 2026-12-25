@@ -222,6 +222,41 @@ async def test_i2c_probe(dut):
 
 
 @cocotb.test()
+async def test_i2c_write(dut):
+    await initialize(dut)
+    for data, acks, divider in [(0x59, [0, 0], 1), (0, [1], 3), (255, [0, 1], 2)]:
+        source = probe_source(0x53, data)
+        for command, value, expected in transactions(source, divider):
+            assert await execute_cycle(dut, command, data=value) == expected
+        # Build expected SDA/SCL enables independently of instruction boundaries.
+        trace = [2, 2]
+        target_low = set()
+        for index, nack in enumerate(acks):
+            byte = 0xA6 if index == 0 else data
+            for bit in f"{byte:08b}":
+                low = 2 if bit == "0" else 0
+                trace.extend([trace[-1] | 1, low | 1, low, low])
+            ack_tick = len(trace)
+            trace.extend([trace[-1] | 1, 1, 0, 0])
+            if index == 0:
+                trace.append(0)  # JHIGH keeps SCL high
+            if not nack:
+                target_low.update(range(ack_tick + 2, len(trace) + 1))
+        trace.extend([1, 3, 2, 2, 0])
+        previous = 0
+        for tick, mask in enumerate(trace):
+            for _ in range(divider):
+                target = 2 if tick in target_low else 0
+                levels = (3 & ~(previous | target)) << 4
+                assert await execute_cycle(dut, levels, oe=mask << 4) == 3
+                previous = mask
+        assert await execute_cycle(dut, 0x30) == 1
+        assert await execute_cycle(dut, 0x3A) == len(acks)
+        assert await execute_cycle(dut, 0x38) == acks[-1]
+        assert await execute_cycle(dut, 0x3C) == acks[-1]
+
+
+@cocotb.test()
 async def test_open_drain_abort(dut):
     await initialize(dut)
     for reset in (False, True):

@@ -1,6 +1,6 @@
-# Does a device acknowledge its address?
+# Probe an I²C address or write one byte
 
-The example sends a START, seven address bits, a zero write bit, one
+The default probe sends a START, seven address bits, a zero write bit, one
 acknowledgement clock and a STOP. It sends no payload. Use one controller
 and a target that does not stretch the clock. Arbitration, repeated START
 and multi-byte transfers are outside this demo.
@@ -18,6 +18,25 @@ Save the output as UTF-8 or ASCII in probe.asm. In Windows PowerShell use
 Then run `python test/assembler.py probe.asm --divider 125`.
 The first eight bus clocks send 0xA0. The ninth lets the target respond.
 
+## Write one data byte
+
+Run `python test/i2c_program.py 0x50 --data 0xA6` to generate a write.
+Use the same assembly and loading steps. Only use a payload appropriate
+for the connected device. The example sends no separate register address.
+
+Each NIBBLE sends four bits, most significant first. Two instructions
+send the address and write bit. READBIT captures the acknowledgement and
+JHIGH jumps to STOP if SDA was high. Otherwise the program sends the
+payload, reads its acknowledgement and generates STOP. The branch adds
+one high tick after the first acknowledgement. The 14-word program ends
+in the assembler's HALT padding.
+
+| Sample count (0x3A) | Result (0x38) | Meaning |
+| --- | --- | --- |
+| 1 | 1 | Address NACK. No payload sent |
+| 2 | 0 | Both bytes acknowledged |
+| 2 | 1 | Address accepted, payload NACK |
+
 ## Pin sharing
 
 UIO 4 is SCL and UIO 5 is SDA. Both need external pull-ups. The chip
@@ -32,7 +51,7 @@ writes. Keep the other host control bits at zero during the handoff.
    line here. Never actively drive a bus line high.
 3. Pulse bit 1 for one clock (the chip sees 0x32), then clear it. Verify
    busy rises. If either line is stuck, abort before issuing RUN.
-4. Wait for busy to clear. With both lines high, read 0x3A for count one
+4. Wait for busy to clear. For a probe with both lines high, read 0x3A for count one
    and 0x38 for the result. Zero means ACK and one means NACK. Disconnect
    the target before returning the pins to host output mode.
 
@@ -42,7 +61,7 @@ Each BIT holds the previous data while lowering SCL, sets SDA on the
 second tick and releases SCL for two ticks. READBIT releases SDA and
 samples it halfway through the high interval. At 50 MHz and divider 125,
 each tick lasts 2.5 microseconds. Four ticks give a nominal 100 kHz clock.
-The program uses all 16 words. The final DRIVE 0 generates STOP and the
+The probe uses all 16 words. The final DRIVE 0 generates STOP and the
 next fetch at address 16 ends execution. Host STOP or reset releases both
 lines immediately on the next clock and can truncate a transaction.
 

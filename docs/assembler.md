@@ -66,7 +66,8 @@ such as `loop:`. Addresses start at zero. Integers can be decimal, hex
 | SHIFT n | 0xF0 + n | Shift ui_in[n] (0..7) into the receive byte |
 | DRIVE n | 0xC4 + n | Pull SCL low with bit 0 and SDA low with bit 1. Zero releases both |
 | BIT n | 0xC1 + n | Clock one bit (0 or 1) over four ticks |
-| READBIT | 0xC3 | Release SDA and capture one bit over four ticks |
+| NIBBLE n | 0xA0 + n | Send four bits (0..15) most significant first over 16 ticks |
+| READBIT | 0xC3 | Release SDA and capture one bit for readback and JHIGH over four ticks |
 | XFER n | 0xF8 + n | Pulse like PULSE n (0..7) and shift in ui_in[0] on the rising phase |
 | JHIGH target | 0xE0 + address | Jump if the saved sample is high |
 | HALT | 0xC0 | Stop and clear pins |

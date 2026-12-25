@@ -16,6 +16,7 @@ OPS = {
     "XFER": (0xF8, 0, 7),
     "DRIVE": (0xC4, 0, 3),
     "BIT": (0xC1, 0, 1),
+    "NIBBLE": (0xA0, 0, 15),
 }
 HALT = 0xC0
 
@@ -72,7 +73,7 @@ def divider_command(divider):
 def transactions(source, divider=1, *, rx=False):
     """Start idle. Yield (command, data, expected output) after each edge."""
     words = assemble(source)
-    bus = any(0xC1 <= word <= 0xC7 for word in words)
+    bus = any(0xC1 <= word <= 0xC7 or 0xA0 <= word <= 0xAF for word in words)
     if rx and (bus or divider < 4):
         raise ValueError("RX launch requires at least four clocks per bit and no bus instructions")
     command, data = divider_command(divider)

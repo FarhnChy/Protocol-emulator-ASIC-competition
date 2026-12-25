@@ -88,6 +88,7 @@ module tt_um_farhnchy_protocol_emulator (
       .last_sample(last_sample),
       .stop(stop),
       .sda(uio_in[5]),
+      .bus_enabled(bus_enabled),
       .pull_low(pull_low),
       .valid(read_valid),
       .instruction(read_data),

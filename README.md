@@ -39,7 +39,7 @@ a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md) or
 | --- | --- |
 | [UART](docs/programmed-uart.md) | Send the letter A or receive one 8N1 byte and check the stop bit |
 | [SPI](docs/spi.md) | Send and receive one byte at the same time in mode 0 or 3 |
-| [I²C](docs/i2c.md) | Send a device address and check for an acknowledgement |
+| [I²C](docs/i2c.md) | Probe an address or write one data byte and check both acknowledgements |
 | [Traffic light](test/traffic.asm) | Change the light sequence when an input goes high |
 
 ## How it works

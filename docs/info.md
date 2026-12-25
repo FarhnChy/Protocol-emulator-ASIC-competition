@@ -82,15 +82,18 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | --- | --- | --- |
 | 00 | SET | Copy operand to `uo_out[7:2]` in one clock. Hold until changed or stopped. |
 | 01 | WAIT | Keep the pins unchanged for operand + 1 clocks (1–64). |
-| 10 | JMP | Spend one clock selecting address 0–15. |
+| 10 | JMP or NIBBLE | Jump to address 0–15 or send four bits in open-drain mode. |
 | 11 | Extended | Decode the full byte as described below. |
 
 Extended instructions take one tick except PULSE and XFER (two ticks)
 and BIT and READBIT (four ticks).
 
+- With open-drain launch only, `0xA0–0xAF` NIBBLE clocks out bits 3 to 0
+  over 16 ticks. Other launch modes still treat these as invalid jumps.
 - `0xC1` and `0xC2` send BIT 0 and BIT 1. Lower SCL, set SDA, release
   SCL and hold for one more tick. `0xC3` READBIT releases SDA for the target
-  and shifts the observed SDA level into bit 0 on the fourth tick.
+  and shifts the observed SDA level into bit 0 on the fourth tick. It
+  also updates the branch condition and last-sample readback.
 - `0xC4–0xC7` DRIVE uses the low two bits as pull-down enables for
   SCL (bit 0) and SDA (bit 1). Zero releases both.
 
@@ -104,9 +107,9 @@ and BIT and READBIT (four ticks).
   respectively, on the execution edge. Supply synchronous inputs.
 - `0xE0–0xEF` jumps to the low four bits of the instruction if the stored
   bit is high. Otherwise execution continues at the next address. The bit
-  persists until the next SAMPLE, STOP, reset or halt.
+  persists until the next SAMPLE, READBIT, STOP, reset or halt.
 - `0xF0–0xF7` SHIFT appends the selected synchronous input (0–7) to the
-  receive byte. The oldest bit shifts out of bit 7. JHIGH still uses SAMPLE.
+  receive byte. The oldest bit shifts out of bit 7. SHIFT leaves JHIGH unchanged.
 - `0xF8–0xFF` XFER acts like PULSE with an operand of 0–7 and appends
   `ui_in[0]` on the internal clock edge that raises output 2. The input must
   already be stable before that edge. Aborting before it captures no bit.
@@ -122,7 +125,7 @@ Reset and each accepted RUN clear the byte and count. STOP and HALT
 preserve them. With both engines idle, select `uio_in=0x0A` for the count
 (saturates at eight) or `0x08` for the last eight bits. The newest bit is
 in bit 0 except for UART-mode SHIFT, where it is in bit 7. Command `0x0C`
-reads the last SAMPLE result, preserved across STOP and HALT and cleared
+reads the last SAMPLE or READBIT result, preserved across STOP and HALT and cleared
 on reset or the next RUN.
 Read the full settled output bus, then return the command to zero.
 These reads replace all output signals, including busy. A zero byte with

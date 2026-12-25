@@ -8,6 +8,17 @@ from i2c_program import probe_source
 
 
 class AssemblerTests(unittest.TestCase):
+    def test_i2c_write(self):
+        for value in range(256):
+            words = assemble(probe_source(0x50, value))
+            self.assertEqual(words[2:9], [0xAA, 0xA0, 0xC3, 0xE9,
+                                          0xA0 | (value >> 4), 0xA0 | (value & 15), 0xC3])
+            self.assertEqual(len(words), 14)
+        self.assertEqual(list(transactions("NIBBLE 15"))[-1], (0x32, 0, 3))
+        for bad in ("NIBBLE -1", "NIBBLE 16"):
+            with self.assertRaises(ValueError):
+                assemble(bad)
+
     def test_rx_launch(self):
         source = Path(__file__).with_name("uart_rx.asm").read_text()
         self.assertEqual(assemble(source), [240]*8 + [200, 192])
