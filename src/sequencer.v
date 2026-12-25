@@ -5,6 +5,8 @@ module sequencer (
     input wire clk,
     input wire rst_n,
     input wire run,
+    input wire arm_rx,
+    output reg last_sample,
     input wire stop,
     input wire sda,
     output reg [1:0] pull_low,
@@ -21,6 +23,18 @@ module sequencer (
   reg [5:0] remaining;
   reg [12:0] countdown;
   wire tick = countdown == 0;
+  // In triggered mode, use the same synchronized signal for timing and data.
+  (* async_reg = "true" *) reg rx_meta, rx_sync;
+  reg rx_mode;
+  localparam [1:0] EXECUTE = 0, WAIT_IDLE = 1, WAIT_START = 2, CHECK_START = 3;
+  reg [1:0] rx_state;
+  wire executing = rx_state == EXECUTE;
+  wire input_bit = rx_mode && instruction[2:0] == 0 ? rx_sync : inputs[instruction[2:0]];
+  always @(posedge clk) begin
+    // Discard host data left in the synchronizer during program loading.
+    rx_meta <= rst_n && rx_mode && inputs[0];
+    rx_sync <= rst_n && rx_mode && rx_meta;
+  end
   wire [1:0] opcode = instruction[7:6];
   wire [5:0] operand = instruction[5:0];
   localparam [1:0] SET = 2'b00, WAIT_OP = 2'b01, JMP = 2'b10;
@@ -44,17 +58,25 @@ module sequencer (
     if (!rst_n || (!running && run && !stop)) begin
       received <= 0;
       received_count <= 0;
-    end else if (running && tick && !stop && remaining == 0 &&
-                 (pulse_rise ? capture_pending : (valid && (shift_input || read_bit)))) begin
-      received <= {received[6:0], pulse_rise ? inputs[0] :
-                  read_bit ? sda : inputs[instruction[2:0]]};
-      if (received_count < 8)
-        received_count <= received_count + 1'b1;
+      last_sample <= 0;
+    end else if (running && executing && tick && !stop && remaining == 0) begin
+      if (!pulse_rise && valid && sample_input)
+        last_sample <= input_bit;
+      if (pulse_rise ? capture_pending : (valid && (shift_input || read_bit))) begin
+        if (rx_mode && !pulse_rise && shift_input)
+          received <= {input_bit, received[7:1]};
+        else
+          received <= {received[6:0], pulse_rise ? inputs[0] : read_bit ? sda : input_bit};
+        if (received_count < 8)
+          received_count <= received_count + 1'b1;
+      end
     end
   end
 
   always @(posedge clk) begin
-    if (!rst_n || stop || (running && tick && !pulse_rise && remaining == 0 && halt_request)) begin
+    if (!rst_n || stop || (running && executing && tick && !pulse_rise && remaining == 0 && halt_request)) begin
+      rx_state <= EXECUTE;
+      rx_mode <= 0;
       pulse_rise <= 0;
       phase <= 0;
       pull_low <= 0;
@@ -68,8 +90,24 @@ module sequencer (
       sampled   <= 0;
     end else if (!running) begin
       running <= run;
+      if (run && arm_rx) begin
+        rx_mode <= 1;
+        rx_state <= WAIT_IDLE;
+      end
+    end else if (rx_state == WAIT_IDLE) begin
+      if (rx_sync)
+        rx_state <= WAIT_START;
+    end else if (rx_state == WAIT_START) begin
+      if (!rx_sync) begin
+        countdown <= reload >> 1;
+        rx_state <= CHECK_START;
+      end
     end else if (!tick) begin
       countdown <= countdown - 1'b1;
+    end else if (rx_state == CHECK_START) begin
+      // Reject a short low glitch. Word zero runs one bit after mid-start.
+      rx_state <= rx_sync ? WAIT_START : EXECUTE;
+      countdown <= rx_sync ? 13'd0 : reload;
     end else if (pulse_rise) begin
       // Finish the current instruction before decoding the next word.
       countdown <= reload;
@@ -110,7 +148,7 @@ module sequencer (
             capture_pending <= transfer;
             pulse_rise <= 1;
           end else if (sample_input)
-            sampled <= inputs[instruction[2:0]];
+            sampled <= input_bit;
           else if (branch_high && sampled)
             pc <= {1'b0, instruction[3:0]};
         end

@@ -8,6 +8,14 @@ from i2c_program import probe_source
 
 
 class AssemblerTests(unittest.TestCase):
+    def test_rx_launch(self):
+        source = Path(__file__).with_name("uart_rx.asm").read_text()
+        self.assertEqual(assemble(source), [240]*8 + [200, 192])
+        self.assertEqual(list(transactions(source, 434, rx=True))[-1], (6, 0, 3))
+        for program, divider in [(source, 3), ("BIT 1", 434)]:
+            with self.assertRaises(ValueError):
+                next(transactions(program, divider, rx=True))
+
     def test_probe(self):
         for address in range(8, 120):
             source = probe_source(address)

@@ -23,12 +23,14 @@ module tt_um_farhnchy_protocol_emulator (
   wire [5:0] pins;
   wire [7:0] received;
   wire [3:0] received_count;
+  wire last_sample;
   // UIO[5:4] double as SDA/SCL. Ignore bus levels during STOP and readback.
   wire [7:0] host_command = uio_in & 8'hcf;
   wire read_capture = rst_n && !busy && !running &&
-                      (host_command == 8'h08 || host_command == 8'h0a);
+                      (host_command == 8'h08 || host_command == 8'h0a || host_command == 8'h0c);
   wire programming = uio_in[7] && !busy && !running && rst_n;
-  wire run_command = uio_in == 8'h02 || uio_in == 8'h32;
+  wire arm_rx = uio_in == 8'h06;
+  wire run_command = uio_in == 8'h02 || uio_in == 8'h32 || arm_rx;
   wire stop = host_command == 8'h04;
   wire [1:0] pull_low;
   reg bus_enabled, previous_run;
@@ -51,6 +53,7 @@ module tt_um_farhnchy_protocol_emulator (
 
   // Finish any UART frame before sharing the dedicated outputs with the host.
   assign uo_out = programming ? read_data :
+                  read_capture && uio_in[2] ? {7'b0, last_sample} :
                   read_capture ? (uio_in[1] ? {4'b0, received_count} : received) :
                   {pins, busy || running, tx};
   assign uio_out = 8'b0;
@@ -81,6 +84,8 @@ module tt_um_farhnchy_protocol_emulator (
       .clk(clk),
       .rst_n(rst_n),
       .run(run_command && !previous_run && !busy),
+      .arm_rx(arm_rx),
+      .last_sample(last_sample),
       .stop(stop),
       .sda(uio_in[5]),
       .pull_low(pull_low),

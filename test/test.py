@@ -428,6 +428,36 @@ async def test_safe_fetch(dut):
 
 
 @cocotb.test()
+async def test_uart_receive(dut):
+    await initialize(dut)
+    source = Path(__file__).with_name("uart_rx.asm").read_text()
+    for byte, divider, stop_bit in [(0xA6, 4, 1), (0, 9, 1), (255, 8, 0), (0x53, 434, 1)]:
+        for command, data, expected in transactions(source, divider, rx=True):
+            assert await execute_cycle(dut, command, data=data) == expected
+        # Idle, single-clock glitch and enough idle to reject a false start.
+        for level in [1]*5 + [0] + [1]*(divider + 3):
+            assert await execute_cycle(dut, data=level) == 3
+        for bit in [0] + [(byte >> i) & 1 for i in range(8)] + [stop_bit]:
+            for _ in range(divider):
+                assert await execute_cycle(dut, data=bit) == 3
+        for _ in range(divider + 4):
+            if await execute_cycle(dut, data=1) == 1:
+                break
+        else:
+            raise AssertionError("receiver did not halt")
+        assert await execute_cycle(dut, 10) == 8
+        assert await execute_cycle(dut, 8) == byte
+        assert await execute_cycle(dut, 12) == stop_bit
+    # Re-arm while low. No idle edge means no data, and STOP must still work.
+    assert await execute_cycle(dut, 6) == 3
+    for _ in range(8):
+        assert await execute_cycle(dut) == 3
+    assert await execute_cycle(dut, 4) == 1
+    assert await execute_cycle(dut, 10) == 0
+    assert await execute_cycle(dut, 12) == 0
+
+
+@cocotb.test()
 async def test_programmed_uart(dut):
     await initialize(dut)
     for byte in (0x41, 0xA6, 0x00, 0xFF, 0x55):
