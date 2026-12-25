@@ -219,6 +219,32 @@ async def test_spi_mode0(dut):
 
 
 @cocotb.test()
+async def test_spi_mode3(dut):
+    await initialize(dut)
+    for byte, divider in [(0xA6, 3), (0, 1), (255, 2), (0x55, 1)]:
+        for command, data, expected in transactions(spi_source(byte, mode=3), divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        for _ in range(2):
+            samples = []
+            previous_clock = 1
+            previous_data = 0
+            for cycle in range(21 * divider):
+                bus = await execute_cycle(dut)
+                tick = cycle // divider
+                clock, data, cs = (bus >> 2) & 1, (bus >> 3) & 1, (bus >> 4) & 1
+                assert bus & 0xE3 == 3
+                assert cs == (tick == 0 or tick >= 19)
+                assert clock == (tick < 2 or tick >= 18 or tick % 2 == 1)
+                if not cs and clock:
+                    assert data == previous_data
+                    if not previous_clock:
+                        samples.append(data)
+                previous_clock, previous_data = clock, data
+            assert samples == [int(bit) for bit in f"{byte:08b}"]
+        assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
 async def test_pulse_abort(dut):
     await initialize(dut)
     for reset in (False, True):

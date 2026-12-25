@@ -19,7 +19,7 @@ I haven't tested it on fabricated silicon.
 | Demo | What to watch | What it shows |
 | --- | --- | --- |
 | [Square wave](test/pulse.asm) | Output 2 alternates high and low | Precise timing with a loop |
-| [SPI mode 0](docs/spi.md) | Outputs 2, 3 and 4 carry clock, data and chip select | Send one byte, most significant bit first |
+| [SPI modes 0 and 3](docs/spi.md) | Outputs 2, 3 and 4 carry clock, data and chip select | Change the idle clock and first edge by loading a different program |
 | [UART transmitter](docs/programmed-uart.md) | Output 2 sends the letter **A** repeatedly | A program can produce a serial data frame |
 | [Traffic light](test/traffic.asm) | Outputs 2, 3 and 4 represent green, yellow and red | The program can read input 0 and decide when to change state |
 
@@ -119,7 +119,7 @@ disconnected or disabled until loading is complete.
 ## How I check it
 
 Run these two Python checks to test the assembler, divider settings and
-all 256 possible UART byte values.
+all 256 byte values for UART and both SPI modes.
 
 ```sh
 python test/check_assembler.py

@@ -19,6 +19,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Check assembler and protocol generators
+        run: |
+          python test/check_assembler.py
+          python test/check_uart_program.py
+
       - name: Install Python packages
         shell: bash
         run: pip install -r test/requirements.txt

@@ -1,10 +1,11 @@
 # Send one byte over SPI
 
-This transmit-only mode-0 example repeats one byte, most significant bit
-first. SCLK idles low. A receiver samples MOSI on each rising edge while
+This transmit-only example repeats one byte, most significant bit
+first. In both modes a receiver samples MOSI on each rising edge while
 CS_n is low. There is no MISO capture or peripheral-specific command layer.
 
 From the repository root, generate the assembly and then the host transactions.
+Mode 0 is the default. Add `--mode 3` to the first command for mode 3.
 
 ```sh
 python test/spi_program.py 0xA6 > frame.asm
@@ -27,7 +28,7 @@ For a board demo, qualify chip select externally so it stays high until
 the idle SET has executed, and disable it before stopping or reloading.
 Use a logic analyzer or simulation first.
 
-## How eight bits fit in 12 bytes
+## Mode 0 uses 12 bytes
 
 1. SET 4 drives chip select high and clock low.
 2. Eight PULSE instructions each set MOSI and assert chip select with
@@ -39,3 +40,16 @@ Use a logic analyzer or simulation first.
 At 50 MHz and divider 25, one tick lasts 500 ns. SCLK runs at 1 MHz
 during the burst. A complete repeat takes 20 ticks or 10 microseconds.
 Check the connected device's timing requirements before use.
+
+## Mode 3 uses 13 bytes
+
+Run `python test/spi_program.py 0xA6 --mode 3` and compare the first two
+instructions with mode 0. SET 5 drives CS_n and SCLK high. SET 1 selects
+the device while keeping SCLK high. The first PULSE now starts with a
+falling edge, so the receiver samples on the second edge of each bit.
+The same eight PULSE instructions work in both modes.
+
+After the eighth rising edge, SET 1 or SET 3 holds SCLK high and preserves
+the final data bit for one extra tick. SET 5 releases CS_n and JMP repeats
+the frame. At 50 MHz with divider 25, the burst still runs at 1 MHz and
+the 21-tick repeat takes 10.5 microseconds.

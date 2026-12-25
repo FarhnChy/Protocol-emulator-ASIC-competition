@@ -12,6 +12,11 @@ class AssemblerTests(unittest.TestCase):
             words = assemble(spi_source(value))
             self.assertEqual(words, [4] + [0xD0 | ((value >> i) & 1)
                                           for i in range(7, -1, -1)] + [0, 4, 128])
+            mode3 = assemble(spi_source(value, mode=3))
+            self.assertEqual(mode3, [5, 1] + words[1:9] + [1 + 2*(value & 1), 5, 128])
+        for mode in (1, 2, 4):
+            with self.assertRaises(ValueError):
+                spi_source(0, mode)
         for value in (-1, 256):
             with self.assertRaises(ValueError):
                 spi_source(value)
