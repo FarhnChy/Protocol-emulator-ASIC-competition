@@ -23,11 +23,20 @@ module tt_um_farhnchy_protocol_emulator (
   wire [5:0] pins;
   wire [7:0] received;
   wire [3:0] received_count;
+  // UIO[5:4] double as SDA/SCL. Ignore bus levels during STOP and readback.
+  wire [7:0] host_command = uio_in & 8'hcf;
   wire read_capture = rst_n && !busy && !running &&
-                      (uio_in == 8'h08 || uio_in == 8'h0a);
+                      (host_command == 8'h08 || host_command == 8'h0a);
   wire programming = uio_in[7] && !busy && !running && rst_n;
-  wire run_command = uio_in == 8'h02;
-  reg previous_run;
+  wire run_command = uio_in == 8'h02 || uio_in == 8'h32;
+  wire stop = host_command == 8'h04;
+  wire [1:0] pull_low;
+  reg bus_enabled, previous_run;
+  always @(posedge clk)
+    if (!rst_n || stop)
+      bus_enabled <= 0;
+    else if (!running && !busy && run_command && !previous_run)
+      bus_enabled <= uio_in[5];
   // Idle command 01hhhhh0 and ui_in carry a 13-bit tick period minus one.
   reg [12:0] reload;
   always @(posedge clk) begin
@@ -45,7 +54,7 @@ module tt_um_farhnchy_protocol_emulator (
                   read_capture ? (uio_in[1] ? {4'b0, received_count} : received) :
                   {pins, busy || running, tx};
   assign uio_out = 8'b0;
-  assign uio_oe  = 8'b0;
+  assign uio_oe  = {2'b0, bus_enabled ? pull_low : 2'b0, 4'b0};
 
   // Short divider for simulation. Choose a divider for the intended clock and baud.
   uart_tx #(.CYCLES_PER_BIT(4)) transmitter (
@@ -72,7 +81,9 @@ module tt_um_farhnchy_protocol_emulator (
       .clk(clk),
       .rst_n(rst_n),
       .run(run_command && !previous_run && !busy),
-      .stop(uio_in == 8'h04),
+      .stop(stop),
+      .sda(uio_in[5]),
+      .pull_low(pull_low),
       .valid(read_valid),
       .instruction(read_data),
       .inputs(ui_in),

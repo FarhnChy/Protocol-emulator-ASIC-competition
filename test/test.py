@@ -5,6 +5,7 @@ from pathlib import Path
 import cocotb
 from assembler import transactions
 from spi_program import spi_source
+from i2c_program import probe_source
 from uart_program import uart_program
 from traffic_light import PROGRAM
 from cocotb.clock import Clock
@@ -160,7 +161,7 @@ async def test_uart_owns_busy_cycles(dut):
     assert await step(dut) == (1, 0)
 
 
-async def execute_cycle(dut, command=0, reset=False, data=0):
+async def execute_cycle(dut, command=0, reset=False, data=0, oe=0):
     """Sample the entire output bus after one clock."""
     await FallingEdge(dut.clk)
     dut.uio_in.value = command
@@ -168,7 +169,8 @@ async def execute_cycle(dut, command=0, reset=False, data=0):
     dut.rst_n.value = int(not reset)
     await RisingEdge(dut.clk)
     await ReadOnly()
-    assert int(dut.uio_oe.value) == int(dut.uio_out.value) == 0
+    assert int(dut.uio_oe.value) == oe
+    assert int(dut.uio_out.value) == 0
     return int(dut.uo_out.value)
 
 
@@ -193,6 +195,45 @@ async def launch(dut, program):
     for address, byte in enumerate(program):
         assert await host_cycle(dut, address, write=byte) == byte
     assert await execute_cycle(dut, 0x02) == 3  # TX idle, busy, pins low
+
+
+@cocotb.test()
+async def test_i2c_probe(dut):
+    await initialize(dut)
+    for address, nack, divider in [(0x50, 0, 1), (0x2B, 1, 3), (0x50, 0, 125)]:
+        for command, data, expected in transactions(probe_source(address), divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        # Expected enables, SDA above SCL. Released lines have pull-ups.
+        trace = [2, 2]
+        for bit in f"{address:07b}01":  # write bit, then release for ACK
+            low = 2 if bit == "0" else 0
+            trace.extend([trace[-1] | 1, low | 1, low, low])
+        trace.extend([1, 3, 2, 2, 0])
+        previous = 0
+        for tick, mask in enumerate(trace):
+            for cycle in range(divider):
+                target = 2 if not nack and 36 <= tick <= 38 else 0
+                levels = (3 & ~(previous | target)) << 4
+                assert await execute_cycle(dut, levels, oe=mask << 4) == 3
+                previous = mask
+        assert await execute_cycle(dut, 0x30) == 1
+        assert await execute_cycle(dut, 0x3A) == 1
+        assert await execute_cycle(dut, 0x38) == nack
+
+
+@cocotb.test()
+async def test_open_drain_abort(dut):
+    await initialize(dut)
+    for reset in (False, True):
+        await launch(dut, [0xC7, 0xC3, 0xC0])
+        assert await execute_cycle(dut) == 3  # ordinary RUN keeps drivers off
+        assert await execute_cycle(dut, 4) == 1
+        assert await execute_cycle(dut, 0x32) == 3
+        assert await execute_cycle(dut, 0x30, oe=0x30) == 3
+        assert await execute_cycle(dut, 0, oe=0x30) == 3
+        assert await execute_cycle(dut, 0, oe=0x10) == 3
+        assert await execute_cycle(dut, 0x20 if reset else 0x24, reset=reset) == 1
+        assert await execute_cycle(dut, 0x3A) == 0
 
 
 @cocotb.test()

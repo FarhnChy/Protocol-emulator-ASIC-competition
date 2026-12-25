@@ -4,9 +4,23 @@ from pathlib import Path
 from assembler import assemble, divider_command, transactions
 from traffic_light import PROGRAM
 from spi_program import spi_source
+from i2c_program import probe_source
 
 
 class AssemblerTests(unittest.TestCase):
+    def test_probe(self):
+        for address in range(8, 120):
+            source = probe_source(address)
+            bits = [0xC1 + ((address >> i) & 1) for i in range(6, -1, -1)]
+            self.assertEqual(assemble(source), [198, 64] + bits + [193, 195, 197, 199, 198, 64, 196])
+            self.assertEqual(list(transactions(source))[-1], (0x32, 0, 3))
+        for address in (7, 120, 128):
+            with self.assertRaises(ValueError):
+                probe_source(address)
+        for bad in ("BIT 2", "DRIVE 4", "READBIT 1"):
+            with self.assertRaises(ValueError):
+                assemble(bad)
+
     def test_spi(self):
         for value in range(256):
             words = assemble(spi_source(value))

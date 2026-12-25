@@ -14,6 +14,8 @@ OPS = {
     "JHIGH": (0xE0, 0, 15),
     "SHIFT": (0xF0, 0, 7),
     "XFER": (0xF8, 0, 7),
+    "DRIVE": (0xC4, 0, 3),
+    "BIT": (0xC1, 0, 1),
 }
 HALT = 0xC0
 
@@ -38,8 +40,8 @@ def assemble(source):
     words = []
     for number, parts in lines:
         op = parts[0].upper()
-        if op == "HALT" and len(parts) == 1:
-            words.append(HALT)
+        if op in ("HALT", "READBIT") and len(parts) == 1:
+            words.append(HALT if op == "HALT" else 0xC3)
             continue
         if op not in OPS or len(parts) != 2:
             raise ValueError(f"line {number}: invalid instruction {' '.join(parts)}")
@@ -78,7 +80,8 @@ def transactions(source, divider=1):
         yield 0xC0 | (address << 1), word, word
     for address, word in enumerate(image):
         yield 0x80 | (address << 1), 0, word
-    yield 2, 0, 3  # RUN
+    # Open-drain programs need both shared pins released before launch.
+    yield (0x32 if any(0xC1 <= word <= 0xC7 for word in words) else 2), 0, 3
 
 
 def main():
