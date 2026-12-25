@@ -30,7 +30,8 @@ python test/assembler.py test/pulse.asm --divider 500
 
 This prints the commands a host would use to load, verify and run the
 program. At 50 MHz, each tick lasts 10 microseconds and the output is
-a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md).
+a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md) or
+[load the program with MicroPython](docs/board.md).
 
 ## What can it do?
 
@@ -55,17 +56,19 @@ a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md).
 ```sh
 python test/check_assembler.py
 python test/check_uart_program.py
+python test/check_board_loader.py
 ```
 
-These check program generation. [Run the RTL tests](test/README.md) to
+These check program generation and the loader against a simulated board.
+[Run the RTL tests](test/README.md) to
 see how the Verilog behaves clock by clock.
 
 ## Before connecting a board
 
 Loading and readback share pins with peripherals. Keep devices isolated
 during loading, gate SPI chip select and follow the I²C wiring guide.
-The examples handle single exchanges. Continuous reception and a board
-loader are still open work.
+The loader still needs testing on physical hardware. The receive examples
+handle one exchange at a time.
 
 [Competition scope](COMPETITION_RULES.md) · [Build results](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions)
 

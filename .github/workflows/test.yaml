@@ -23,6 +23,7 @@ jobs:
         run: |
           python test/check_assembler.py
           python test/check_uart_program.py
+          python test/check_board_loader.py
 
       - name: Install Python packages
         shell: bash
