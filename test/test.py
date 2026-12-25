@@ -196,6 +196,58 @@ async def launch(dut, program):
 
 
 @cocotb.test()
+async def test_spi_exchange(dut):
+    await initialize(dut)
+    for mode, divider, tx, rx in [(0, 1, 0xA6, 0x53), (3, 3, 0x55, 0x96),
+                                  (0, 2, 0xFF, 0), (3, 1, 0, 255)]:
+        source = spi_source(tx, mode, capture=True)
+        for command, data, expected in transactions(source, divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        first = 1 if mode == 0 else 2
+        for cycle in range((first + 18) * divider):
+            tick, phase = divmod(cycle, divider)
+            offset = tick - first
+            if 0 <= offset < 16:
+                bit = 7 - offset // 2
+                # Change input outside sample edges to expose early/late capture.
+                sample = offset % 2 == 1 and phase == 0
+                miso = ((rx >> bit) & 1) ^ int(not sample)
+                expected = 3 | (((tx >> bit) & 1) << 3) | ((offset & 1) << 2)
+            else:
+                miso = 0
+                idle = tick == 0 or offset == 17
+                pins = (4 if idle else 0) | int(mode == 3)
+                if mode == 3 and offset == 16:
+                    pins |= (tx & 1) << 1
+                expected = 3 | (pins << 2)
+            assert await execute_cycle(dut, data=miso) == expected
+        assert await execute_cycle(dut) == 1
+        assert await execute_cycle(dut, 0x0A) == 8
+        assert await execute_cycle(dut, 0x08) == rx
+
+
+@cocotb.test()
+async def test_capture_lifetime(dut):
+    await initialize(dut)
+    await launch(dut, [0xF7] + list(range(0xF0, 0xF8)) + [0xC0])
+    assert await execute_cycle(dut, data=128) == 3
+    for i in range(8):
+        assert await execute_cycle(dut, 8, data=(1 << i) if i % 2 else 0) == 3
+    assert await execute_cycle(dut) == 1
+    assert await execute_cycle(dut, 10) == 8
+    assert await execute_cycle(dut, 8) == 0x55
+    await launch(dut, [0xF7, 0xF8])
+    assert await execute_cycle(dut, data=128) == 3
+    assert await execute_cycle(dut) == 3
+    assert await execute_cycle(dut, 4, data=1) == 1
+    assert await execute_cycle(dut, 10) == 1
+    assert await execute_cycle(dut, 8) == 1
+    assert await execute_cycle(dut, reset=True) == 1
+    assert await execute_cycle(dut, 10) == 0
+    assert await execute_cycle(dut, 8) == 0
+
+
+@cocotb.test()
 async def test_spi_mode0(dut):
     await initialize(dut)
     for byte, divider in [(0xA6, 3), (0, 1), (255, 2), (0x55, 1)]:

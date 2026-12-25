@@ -12,6 +12,8 @@ OPS = {
     "SAMPLE": (0xC8, 0, 7),
     "PULSE": (0xD0, 0, 15),
     "JHIGH": (0xE0, 0, 15),
+    "SHIFT": (0xF0, 0, 7),
+    "XFER": (0xF8, 0, 7),
 }
 HALT = 0xC0
 

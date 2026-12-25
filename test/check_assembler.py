@@ -14,6 +14,10 @@ class AssemblerTests(unittest.TestCase):
                                           for i in range(7, -1, -1)] + [0, 4, 128])
             mode3 = assemble(spi_source(value, mode=3))
             self.assertEqual(mode3, [5, 1] + words[1:9] + [1 + 2*(value & 1), 5, 128])
+            for mode, tx in [(0, words), (3, mode3)]:
+                exchange = assemble(spi_source(value, mode, capture=True))
+                self.assertEqual(exchange, [b + 40 if b in (208, 209) else b
+                                            for b in tx[:-1]] + [192])
         for mode in (1, 2, 4):
             with self.assertRaises(ValueError):
                 spi_source(0, mode)
@@ -31,6 +35,10 @@ class AssemblerTests(unittest.TestCase):
             self.assertEqual(assemble(source), expected)
 
     def test_boundaries(self):
+        self.assertEqual(assemble("SHIFT 0\nSHIFT 7\nXFER 0\nXFER 7"), [240, 247, 248, 255])
+        for bad in ("SHIFT -1", "SHIFT 8", "XFER -1", "XFER 8"):
+            with self.assertRaises(ValueError):
+                assemble(bad)
         self.assertEqual(assemble("set 0x3f\nWAIT 64\nSAMPLE 7\nHALT"),
                          [63, 127, 207, 192])
         self.assertEqual(assemble("JMP last\n" + "HALT\n"*14 + "last: JHIGH 15"),

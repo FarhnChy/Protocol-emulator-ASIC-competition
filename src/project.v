@@ -21,6 +21,10 @@ module tt_um_example (
   wire running, read_valid;
   wire [4:0] pc;
   wire [5:0] pins;
+  wire [7:0] received;
+  wire [3:0] received_count;
+  wire read_capture = rst_n && !busy && !running &&
+                      (uio_in == 8'h08 || uio_in == 8'h0a);
   wire programming = uio_in[7] && !busy && !running && rst_n;
   wire run_command = uio_in == 8'h02;
   reg previous_run;
@@ -37,7 +41,9 @@ module tt_um_example (
     previous_run <= rst_n && run_command;
 
   // Finish any UART frame before sharing the dedicated outputs with the host.
-  assign uo_out = programming ? read_data : {pins, busy || running, tx};
+  assign uo_out = programming ? read_data :
+                  read_capture ? (uio_in[1] ? {4'b0, received_count} : received) :
+                  {pins, busy || running, tx};
   assign uio_out = 8'b0;
   assign uio_oe  = 8'b0;
 
@@ -72,7 +78,9 @@ module tt_um_example (
       .inputs(ui_in),
       .pc(pc),
       .running(running),
-      .pins(pins)
+      .pins(pins),
+      .received(received),
+      .received_count(received_count)
   );
 
   // List all unused inputs to prevent warnings
