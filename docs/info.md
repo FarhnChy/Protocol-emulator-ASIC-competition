@@ -31,7 +31,7 @@ Programming masks UART start. An active frame owns the pins through the
 stop interval. A write on the edge clearing busy is ignored, even though
 readback becomes visible after that edge. Readback shares TX and busy pins,
 so isolate any external UART receiver during programming. All bidirectional
-drivers remain off. After a reset edge the dedicated outputs show 0x01
+drivers remain off during loading. After a reset edge the dedicated outputs show 0x01
 while reset is held.
 
 ### Pin sequencer
@@ -43,6 +43,22 @@ even during a wait. Stop preserves memory. Reset also invalidates memory.
 While running, UART TX stays high, and UART starts and host writes are
 ignored. Release requests before returning to idle. Readback can drive
 all six pattern pins during programming, so isolate sensitive loads.
+
+### Alternate launch commands
+
+- `0x06` arms [UART reception](programmed-uart.md). Hold input 0 high
+  for at least four clocks after launch before sending a start bit.
+  The engine waits for high then low on synchronized input 0 and checks
+  again after half a bit (rounded up). If still low, word zero executes
+  one bit later. Use D of at least four. SHIFT inserts at bit 7 and shifts
+  right in this mode. SAMPLE and SHIFT on input 0 use the synchronizer.
+- `0x32` enables [open-drain operation](i2c.md). UIO 4 and 5 are SCL
+  and SDA. Isolate the target during programming, then release both host
+  pins to external pull-ups before RUN. Leave the host drivers off.
+  Only these two chip drivers can turn on and only to drive low. STOP,
+  reset or halt releases both lines. STOP and capture reads ignore bits
+  5 and 4, so their commands with both lines high are 0x34 and 0x38–0x3C
+  (even values). Regular RUN and UART reception keep all drivers off.
 
 ### Programmable tick period
 
@@ -69,7 +85,14 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | 10 | JMP | Spend one clock selecting address 0–15. |
 | 11 | Extended | Decode the full byte as described below. |
 
-Extended instructions take one tick except PULSE and XFER, which take two.
+Extended instructions take one tick except PULSE and XFER (two ticks)
+and BIT and READBIT (four ticks).
+
+- `0xC1` and `0xC2` send BIT 0 and BIT 1. Lower SCL, set SDA, release
+  SCL and hold for one more tick. `0xC3` READBIT releases SDA for the target
+  and shifts the observed SDA level into bit 0 on the fourth tick.
+- `0xC4–0xC7` DRIVE uses the low two bits as pull-down enables for
+  SCL (bit 0) and SDA (bit 1). Zero releases both.
 
 - `0xD0` through `0xDF` (previously HALT aliases) put the low nibble
   on `uo_out[6:3]`. Output 7
@@ -87,8 +110,7 @@ Extended instructions take one tick except PULSE and XFER, which take two.
 - `0xF8–0xFF` XFER acts like PULSE with an operand of 0–7 and appends
   `ui_in[0]` on the internal clock edge that raises output 2. The input must
   already be stable before that edge. Aborting before it captures no bit.
-- All other bytes starting with binary 11 halt and clear the pattern pins
-  and busy. Use `0xC0` for HALT. Older programs using the newly assigned
+- `0xC0` HALT clears the pattern pins and busy. Older programs using the newly assigned
   bytes as HALT need updating.
 
 Invalid jumps, fetching an unwritten word and falling through address 15
@@ -98,10 +120,13 @@ stop safely. A fifth counter bit distinguishes address 16 from zero.
 
 Reset and each accepted RUN clear the byte and count. STOP and HALT
 preserve them. With both engines idle, select `uio_in=0x0A` for the count
-(saturates at eight) or `0x08` for the last eight bits, newest in bit 0.
+(saturates at eight) or `0x08` for the last eight bits. The newest bit is
+in bit 0 except for UART-mode SHIFT, where it is in bit 7. Command `0x0C`
+reads the last SAMPLE result, preserved across STOP and HALT and cleared
+on reset or the next RUN.
 Read the full settled output bus, then return the command to zero.
 These reads replace all output signals, including busy. A zero byte with
-count eight is valid. A partial byte is right aligned. There is no FIFO.
+count eight is valid. There is no FIFO.
 
 ### Square wave example
 

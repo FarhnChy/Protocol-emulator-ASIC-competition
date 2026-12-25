@@ -1,4 +1,28 @@
-# Send a repeating letter with the pin sequencer
+# UART with the pin sequencer
+
+## Receive one byte
+
+Run `python test/assembler.py test/uart_rx.asm --divider 434 --rx` for
+approximately 115200 baud at a 50 MHz chip clock. Follow the [loading
+guide](assembler.md). Hand input 0 over from the host to the UART source
+after loading. Avoid two drivers on the same input. Keep the source idle
+high while arming, then send one 8N1 frame.
+
+The final command 0x06 arms the receiver. Return the command pins to zero.
+Busy stays high while waiting. Two registers synchronize input 0. After
+observing idle high and then low, the engine checks that the start bit
+is still low half a bit later. A short glitch sends it back to waiting.
+The first SHIFT executes one bit later, near the middle of data bit zero.
+Eight SHIFT instructions receive the byte least significant bit first.
+SAMPLE records the stop bit and HALT ends the program.
+
+After busy clears, check count 0x0A equals eight and stop sample 0x0C
+equals one before using data 0x08. A zero stop sample indicates a framing
+error. Re-arm with 0x06 for another byte. Use host STOP if the line never
+starts a frame. This receiver samples once per bit and needs idle time for
+readback and rearming between frames.
+
+## Send a repeating letter
 
 Run `python test/uart_program.py 0x41` from the repository root to print
 the pin values for ASCII A. This prints instructions for a host to drive.

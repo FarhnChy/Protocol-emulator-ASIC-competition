@@ -26,7 +26,7 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "MISO / UART / program data 0"
+  ui[0]: "MISO / UART RX / data 0"
   ui[1]: "UART / program data 1"
   ui[2]: "UART / program data 2"
   ui[3]: "UART / program data 3"
@@ -50,8 +50,8 @@ pinout:
   uio[1]: "Run / Address 0"
   uio[2]: "Stop / Address 1"
   uio[3]: "Capture read / Address 2"
-  uio[4]: "Address 3"
-  uio[5]: "Address 4"
+  uio[4]: "SCL / Address 3"
+  uio[5]: "SDA / Address 4"
   uio[6]: "Write enable"
   uio[7]: "Program mode"
 

@@ -25,7 +25,8 @@ not connect to a board. Edit a copy of either example to change the program.
    The next 16 read them back.
    On mismatch, abort before RUN, reset and reload. Readback shares the
    waveform pins, so keep downstream devices disabled during loading.
-3. The final row pulses RUN for one edge. Return uio_in to zero before
+3. The final row pulses RUN for one edge. Open-drain programs use a
+   [different pin handoff](i2c.md) before RUN. For other programs return uio_in to zero before
    the next rising edge and drive any SAMPLE inputs on ui_in. Keep clocking.
    STOP clears the outputs and retains the program. Reset or power loss
    requires a fresh load.
@@ -63,6 +64,9 @@ such as `loop:`. Addresses start at zero. Integers can be decimal, hex
 | JMP target | 0x80 + address | Jump to a label or instruction address |
 | SAMPLE n | 0xC8 + n | Capture synchronous ui_in[n] (0..7) |
 | SHIFT n | 0xF0 + n | Shift ui_in[n] (0..7) into the receive byte |
+| DRIVE n | 0xC4 + n | Pull SCL low with bit 0 and SDA low with bit 1. Zero releases both |
+| BIT n | 0xC1 + n | Clock one bit (0 or 1) over four ticks |
+| READBIT | 0xC3 | Release SDA and capture one bit over four ticks |
 | XFER n | 0xF8 + n | Pulse like PULSE n (0..7) and shift in ui_in[0] on the rising phase |
 | JHIGH target | 0xE0 + address | Jump if the saved sample is high |
 | HALT | 0xC0 | Stop and clear pins |

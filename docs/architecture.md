@@ -69,7 +69,7 @@ STOP and reset. This leaves real board delays and asynchronous inputs
 to validate separately.
 
 **Where does flexibility end?** The register holds only the latest eight
-bits. Software cannot drain it during execution. UART reception also needs
-start detection, bit alignment and stop-bit validation. I²C needs lines
-that can be driven low and released. The current bidirectional drivers
-are disabled. Neither protocol follows automatically from having SHIFT.
+bits. Software cannot drain it during execution. [UART reception](programmed-uart.md)
+uses a synchronized start trigger and a program that samples one frame.
+The [I²C probe](i2c.md) uses two open-drain outputs and captures an ACK.
+It cannot wait for a target that holds the clock low.
