@@ -69,7 +69,7 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | 10 | JMP | Spend one clock selecting address 0–15. |
 | 11 | Extended | Decode the full byte as described below. |
 
-Extended instructions take one tick except PULSE, which takes two.
+Extended instructions take one tick except PULSE and XFER, which take two.
 
 - `0xD0` through `0xDF` (previously HALT aliases) put the low nibble
   on `uo_out[6:3]`. Output 7
@@ -82,12 +82,28 @@ Extended instructions take one tick except PULSE, which takes two.
 - `0xE0–0xEF` jumps to the low four bits of the instruction if the stored
   bit is high. Otherwise execution continues at the next address. The bit
   persists until the next SAMPLE, STOP, reset or halt.
+- `0xF0–0xF7` SHIFT appends the selected synchronous input (0–7) to the
+  receive byte. The oldest bit shifts out of bit 7. JHIGH still uses SAMPLE.
+- `0xF8–0xFF` XFER acts like PULSE with an operand of 0–7 and appends
+  `ui_in[0]` on the internal clock edge that raises output 2. The input must
+  already be stable before that edge. Aborting before it captures no bit.
 - All other bytes starting with binary 11 halt and clear the pattern pins
   and busy. Use `0xC0` for HALT. Older programs using the newly assigned
   bytes as HALT need updating.
 
 Invalid jumps, fetching an unwritten word and falling through address 15
 stop safely. A fifth counter bit distinguishes address 16 from zero.
+
+### Reading captured data
+
+Reset and each accepted RUN clear the byte and count. STOP and HALT
+preserve them. With both engines idle, select `uio_in=0x0A` for the count
+(saturates at eight) or `0x08` for the last eight bits, newest in bit 0.
+Read the full settled output bus, then return the command to zero.
+These reads replace all output signals, including busy. A zero byte with
+count eight is valid. A partial byte is right aligned. There is no FIFO.
+
+### Square wave example
 
 For a square wave, write these five bytes in order, one rising edge per row.
 

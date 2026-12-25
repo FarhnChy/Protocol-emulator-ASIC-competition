@@ -19,7 +19,7 @@ I haven't tested it on fabricated silicon.
 | Demo | What to watch | What it shows |
 | --- | --- | --- |
 | [Square wave](test/pulse.asm) | Output 2 alternates high and low | Precise timing with a loop |
-| [SPI modes 0 and 3](docs/spi.md) | Outputs 2, 3 and 4 carry clock, data and chip select | Change the idle clock and first edge by loading a different program |
+| [SPI modes 0 and 3](docs/spi.md) | Outputs 2, 3 and 4 carry clock, data and chip select. Input 0 carries MISO | Repeat a transmission or exchange one byte with `--capture` |
 | [UART transmitter](docs/programmed-uart.md) | Output 2 sends the letter **A** repeatedly | A program can produce a serial data frame |
 | [Traffic light](test/traffic.asm) | Outputs 2, 3 and 4 represent green, yellow and red | The program can read input 0 and decide when to change state |
 
@@ -101,7 +101,9 @@ byte until stopped. [See the UART walkthrough](docs/programmed-uart.md).
 | [Sequencer](src/sequencer.v) | Tracks the next instruction, counts down delays and updates six outputs. |
 | [Dedicated UART](src/uart_tx.v) | Sends a byte independently of the program memory at four clocks per bit. |
 
-The sequencer has seven instructions. **PULSE** generates two clock phases with stable data.
+The sequencer has nine instructions. **PULSE** generates two clock phases with stable data.
+**XFER** adds a sample on the rising phase. **SHIFT** captures a selected
+input without generating a pulse. Both feed an eight-bit receive register.
 **SET** changes the pins, **WAIT** holds
 them steady and **JMP** selects the next address. **SAMPLE** saves one input
 bit, **JHIGH** jumps if that bit was high and **HALT** stops the program.
@@ -114,7 +116,7 @@ program can't accidentally run the end of an older one.
 During loading, the output pins carry memory readback. Keep sensitive devices
 disconnected or disabled until loading is complete.
 
-[Pin map and instruction encoding](docs/info.md) · [Tile configuration](info.yaml) · [Timing constraints](src/config.json)
+[Architecture walkthrough](docs/architecture.md) · [Pin map and instruction encoding](docs/info.md) · [Tile configuration](info.yaml) · [Timing constraints](src/config.json)
 
 ## How I check it
 

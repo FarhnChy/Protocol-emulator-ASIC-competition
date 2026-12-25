@@ -16,7 +16,7 @@ python -m cocotb_tools.check_results results.xml
 
 The results checker verifies the Cocotb report. Read its exit status as well
 as the simulation log. You can optionally compile the design on its own with
-`iverilog -Wall -s tt_um_example -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v`
+`iverilog -Wall -s tt_um_farhnchy_protocol_emulator -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v`
 from `test/`.
 
 ## Read the waveform

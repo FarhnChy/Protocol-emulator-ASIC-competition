@@ -62,6 +62,8 @@ such as `loop:`. Addresses start at zero. Integers can be decimal, hex
 | PULSE n | 0xD0 + n | Drive n (0..15) on outputs 6..3 and pulse output 2 low then high, one tick each |
 | JMP target | 0x80 + address | Jump to a label or instruction address |
 | SAMPLE n | 0xC8 + n | Capture synchronous ui_in[n] (0..7) |
+| SHIFT n | 0xF0 + n | Shift ui_in[n] (0..7) into the receive byte |
+| XFER n | 0xF8 + n | Pulse like PULSE n (0..7) and shift in ui_in[0] on the rising phase |
 | JHIGH target | 0xE0 + address | Jump if the saved sample is high |
 | HALT | 0xC0 | Stop and clear pins |
 

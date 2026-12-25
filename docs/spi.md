@@ -1,8 +1,8 @@
 # Send one byte over SPI
 
-This transmit-only example repeats one byte, most significant bit
+By default the program repeats one transmitted byte, most significant bit
 first. In both modes a receiver samples MOSI on each rising edge while
-CS_n is low. There is no MISO capture or peripheral-specific command layer.
+CS_n is low. Add `--capture` to exchange a single byte and halt.
 
 From the repository root, generate the assembly and then the host transactions.
 Mode 0 is the default. Add `--mode 3` to the first command for mode 3.
@@ -27,6 +27,22 @@ Readback drives all outputs and cleared pins assert active-low CS_n.
 For a board demo, qualify chip select externally so it stays high until
 the idle SET has executed, and disable it before stopping or reloading.
 Use a logic analyzer or simulation first.
+
+## Exchange a byte
+
+Run `python test/spi_program.py 0xA6 --capture` for mode 0 or add
+`--mode 3`. Assemble and load as above. Switch input 0 from host data
+to MISO before execution. The host and peripheral must never drive that
+line together. Each XFER sets MOSI, then samples MISO on the internal
+edge that raises SCLK. Allow for the peripheral's response time and
+board delay before that edge. These timings have only been simulated.
+
+After the eighth bit the program releases CS_n for one tick and halts.
+HALT clears all pins, so external gating must keep CS_n inactive from
+HALT through readback. With the command bus at zero, wait for busy to
+clear. Select 0x0A and check for eight samples, then select 0x08 to
+read the byte. Return to zero before another RUN. In the mode 0 test,
+MISO supplies 01010011 while MOSI sends 10100110. Readback gives 0x53.
 
 ## Mode 0 uses 12 bytes
 
