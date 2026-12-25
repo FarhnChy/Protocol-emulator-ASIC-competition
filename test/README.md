@@ -1,4 +1,24 @@
-# Loader and UART RTL simulation
+# Verification and build results
+
+The Python checks cover the assembler, protocol generators and a model of
+the board interface. Cocotb drives the Verilog through its pins. It checks
+reset and invalid fetches, divider timing, UART frames, SPI clock edges and
+I²C acknowledgements. The streaming test sends consecutive frames, fills
+the queue, pops as a frame arrives and checks framing and overflow flags.
+
+Each push starts the [RTL simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml)
+and the [official Tiny Tapeout build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml).
+Choose the run for the commit being reviewed. Open **gds** to inspect the
+layout artifacts, **precheck** for shuttle checks and **gl_test** for the
+same pin-level tests against the gate-level netlist.
+
+The earlier 6×4 design at `f1c8beb` passed [23 RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51753425427)
+and [GDS, precheck and gate-level simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51753425385).
+The 8×4 revision at `8cae091` passed [24 RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763191551),
+including the UART FIFO. Check its [physical build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763191576)
+separately before submission.
+
+## Run the simulation
 
 From the repository root in Linux, WSL, or the project dev container, use
 Python 3.11 (as in CI), GNU Make, and Icarus Verilog (`iverilog` and `vvp`).
@@ -16,7 +36,7 @@ python -m cocotb_tools.check_results results.xml
 
 The results checker verifies the Cocotb report. Read its exit status as well
 as the simulation log. You can optionally compile the design on its own with
-`iverilog -Wall -s tt_um_farhnchy_protocol_emulator -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v`
+`iverilog -Wall -s tt_um_farhnchy_protocol_emulator -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v ../src/rx_fifo.v`
 from `test/`.
 
 ## Read the waveform

@@ -68,8 +68,10 @@ the result. The capture lifetime test checks saturation, partial capture,
 STOP and reset. This leaves real board delays and asynchronous inputs
 to validate separately.
 
-**Where does flexibility end?** The register holds only the latest eight
-bits. Software cannot drain it during execution. [UART reception](programmed-uart.md)
-uses a synchronized start trigger and a program that samples one frame.
+**How does continuous reception work?** In [UART stream mode](programmed-uart.md),
+the program assembles one byte at a time in the shift register. A valid
+stop bit transfers that byte to an [eight-entry FIFO](../src/rx_fifo.v).
+The host reads older bytes while the sequencer receives the next frame.
+Other modes still expose a single capture register after execution.
 The [I²C probe](i2c.md) uses two open-drain outputs and captures an ACK.
 It cannot wait for a target that holds the clock low.

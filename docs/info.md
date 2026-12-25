@@ -46,6 +46,14 @@ all six pattern pins during programming, so isolate sensitive loads.
 
 ### Alternate launch commands
 
+- `0x0E` selects continuous UART RX. Use the eight SHIFT 0 instructions
+  followed by SAMPLE 0 from the [UART example](programmed-uart.md).
+  Timing matches 0x06. SAMPLE 0 validates the stop bit and rearms the
+  receiver instead of advancing to HALT. During streaming or idle, 0x18
+  reads FIFO status (bit 7 overflow, bit 6 framing error, low nibble count),
+  0x1A peeks the oldest byte and 0x1C pops once per assertion. STOP keeps
+  queued data. Reset or a new launch clears all entries and flags.
+
 - `0x06` arms [UART reception](programmed-uart.md). Hold input 0 high
   for at least four clocks after launch before sending a start bit.
   The engine waits for high then low on synchronized input 0 and checks

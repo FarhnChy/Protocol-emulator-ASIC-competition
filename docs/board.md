@@ -65,4 +65,4 @@ load of the current image. Reload after reset or a project change.
   precautions](spi.md) even after a successful load.
 
 Run `python test/check_board_loader.py` on a computer to exercise the
-three launch modes, corrupted readback, malformed CSV, stuck bus and failed RUN.
+four launch modes, corrupted readback, malformed CSV, stuck bus and failed RUN.

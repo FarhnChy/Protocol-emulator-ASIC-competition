@@ -1,4 +1,4 @@
-# Load with --rx. Word zero runs at the center of data bit zero.
+# Use --rx for one frame or --stream for the FIFO.
 SHIFT 0
 SHIFT 0
 SHIFT 0

@@ -6,7 +6,11 @@ This chip runs small programs that control digital pins. Load one program
 to send a UART character, then load another to exchange an SPI byte.
 The same hardware runs both.
 
-**Status** — Tested in simulation. No fabricated silicon or board measurements yet.
+[![RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml/badge.svg?branch=feature%2Fspi-mode0)](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml?query=branch%3Afeature%2Fspi-mode0)
+[![Tiny Tapeout build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml/badge.svg?branch=feature%2Fspi-mode0)](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml?query=branch%3Afeature%2Fspi-mode0)
+
+**No board is needed** to run the tests or enter the [competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
+The current design targets 8×4 tiles. It has been tested in simulation only.
 
 ## Try a five-byte program
 
@@ -37,7 +41,7 @@ a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md) or
 
 | Example | What to look for |
 | --- | --- |
-| [UART](docs/programmed-uart.md) | Send the letter A or receive one 8N1 byte and check the stop bit |
+| [UART](docs/programmed-uart.md) | Send the letter A or receive consecutive 8N1 bytes into an eight-byte queue |
 | [SPI](docs/spi.md) | Send and receive one byte at the same time in mode 0 or 3 |
 | [I²C](docs/i2c.md) | Probe an address or write one data byte and check both acknowledgements |
 | [Traffic light](test/traffic.asm) | Change the light sequence when an input goes high |
@@ -47,11 +51,11 @@ a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md) or
 1. A Python assembler turns instructions into bytes.
 2. A host writes the bytes into memory and checks them before starting.
 3. The sequencer reads each instruction and changes pins, waits or samples inputs.
-4. After the program stops, the host can read the last eight captured bits.
+4. The host can read captured bits after execution or drain the UART queue while the program runs.
 
 [Architecture walkthrough](docs/architecture.md) · [Pins and instructions](docs/info.md)
 
-## Run the checks
+## Build and test
 
 ```sh
 python test/check_assembler.py
@@ -60,16 +64,18 @@ python test/check_board_loader.py
 ```
 
 These check program generation and the loader against a simulated board.
-[Run the RTL tests](test/README.md) to
-see how the Verilog behaves clock by clock.
+Each push runs the RTL tests and starts the official Tiny Tapeout flow.
+The [verification guide](test/README.md) explains how to reproduce the
+tests and find the GDS layout, precheck and gate-level results.
 
-## Before connecting a board
+## Optional hardware demo
 
-Loading and readback share pins with peripherals. Keep devices isolated
-during loading, gate SPI chip select and follow the I²C wiring guide.
-The loader still needs testing on physical hardware. The receive examples
-handle one exchange at a time.
+For a physical demo, use a compatible board containing this design and a
+USB connection. Keep peripherals isolated during loading. [SPI](docs/spi.md)
+needs chip-select gating and [I²C](docs/i2c.md) needs pull-ups.
+The MicroPython loader has been tested against a board model.
 
 [Competition scope](COMPETITION_RULES.md) · [Build results](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions)
 
-I used AI assistance for RTL, Python tools, tests and documentation.
+I used AI to help write Verilog, build the Python assembler and loader,
+design simulation tests and document the results.

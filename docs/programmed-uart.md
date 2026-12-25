@@ -22,6 +22,32 @@ error. Re-arm with 0x06 for another byte. Use host STOP if the line never
 starts a frame. This receiver samples once per bit and needs idle time for
 readback and rearming between frames.
 
+## Receive consecutive bytes
+
+```sh
+python test/assembler.py test/uart_rx.asm --divider 434 --stream
+```
+
+The same program now launches with 0x0E. At SAMPLE 0 the engine checks
+the stop bit and immediately waits for the next start. Good frames enter
+an eight-byte first-in, first-out queue. A low stop bit drops that frame.
+The receiver stays busy until STOP. Command reads temporarily replace the
+normal outputs, including busy.
+
+| Command | Host action |
+| --- | --- |
+| 0x18 | Read the number of bytes from bits 3–0. Bit 7 means overflow and bit 6 means framing error. |
+| 0x1A | Read the oldest byte without removing it. Check the count first since zero is valid data. |
+| 0x1C | Remove one byte on the first rising clock edge. Release the command before removing another. |
+| 0x04 | Stop reception and keep the queue available for reading. |
+
+Read status, peek when the count is positive, then pulse pop and repeat.
+For example, after receiving A and B, status is 2. Peek gives 0x41.
+After a pop, peek gives 0x42. If full, the queue drops the newest byte
+unless the host removes one on the same edge. Reset or a new RUN clears
+the queue and both error flags. At 115200 baud, eight 8N1 frames take
+about 694 microseconds. A slow host can still lose data.
+
 ## Send a repeating letter
 
 Run `python test/uart_program.py 0x41` from the repository root to print

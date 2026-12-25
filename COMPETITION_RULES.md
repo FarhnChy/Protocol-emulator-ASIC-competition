@@ -13,7 +13,7 @@ A CPU is not required. Any architecture meeting the goal is allowed.
 
 ## Deadline and team
 
-- Submission deadline: January 18, 2027.
+- Submission deadline: January 18, 2027, 11:59 pm Anywhere on Earth.
 - Students and professionals may enter.
 - No team-size limit; one entry per team.
 - Development may be private, but the submitted repository must be public.
@@ -22,7 +22,8 @@ A CPU is not required. Any architecture meeting the goal is allowed.
 ## Hardware constraints
 
 - Process: IHP CMOS5L through the official Tiny Tapeout flow.
-- Start with 6x4 tiles. Use 8x4 only after official availability is confirmed.
+- The [official rules](https://blog.janestreet.com/protocol-emulator-asic-competition/)
+  confirm an 8×4 maximum. Smaller designs are allowed. This project targets 8×4.
 - Available signals: 8 digital inputs, 8 digital outputs,
   8 bidirectional digital pins, plus clock and reset.
 - No analog pads. Internal analog/mixed-signal circuitry is allowed
@@ -68,7 +69,8 @@ A public repository containing:
 - Verification approach and results.
 - AI-use disclosure.
 
-A video/demo is optional.
+A video or hardware demo is optional. No board purchase is required to enter.
+Winners receive their fabricated design on a Tiny Tapeout demo board.
 
 ## Physical design flow
 
