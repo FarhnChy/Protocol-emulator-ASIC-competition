@@ -20,7 +20,7 @@ def check(depth, stimulus, expected):
 
 
 def main():
-    print("read_verilog src/project.v src/uart_tx.v src/program_store.v src/sequencer.v")
+    print("read_verilog src/project.v src/uart_tx.v src/program_store.v src/sequencer.v src/rx_fifo.v")
     print("prep -top tt_um_farhnchy_protocol_emulator -flatten")
     print("memory_map; opt; check -assert")
     # Divide by three. SET 1, WAIT 2, SET 2, HALT. Ignore a live rate change.

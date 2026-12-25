@@ -6,6 +6,10 @@ module sequencer (
     input wire rst_n,
     input wire run,
     input wire arm_rx,
+    input wire stream,
+    output reg streaming,
+    output wire frame_done,
+    output wire frame_ok,
     output reg last_sample,
     input wire stop,
     input wire sda,
@@ -46,6 +50,10 @@ module sequencer (
   wire transfer = instruction[7:3] == 5'b11111;
   wire pulse = instruction[7:4] == 4'hd || transfer;
   wire sample_input = instruction[7:3] == 5'b11001;
+  // Commit at the stop-bit center, before the next start edge can arrive.
+  assign frame_done = streaming && executing && tick && !stop && valid &&
+                      !pulse_rise && remaining == 0 && instruction == 8'hc8;
+  assign frame_ok = rx_sync && received_count == 8;
   wire branch_high = instruction[7:4] == 4'he;
   wire drive = instruction[7:2] == 6'b110001;
   wire bus_bit = instruction[7:2] == 6'b110000 && instruction[1:0] != 0;
@@ -63,6 +71,9 @@ module sequencer (
       received <= 0;
       received_count <= 0;
       last_sample <= 0;
+    end else if (frame_done) begin
+      received_count <= 0;
+      last_sample <= rx_sync;
     end else if (running && executing && tick && !stop && remaining == 0) begin
       if (!pulse_rise && valid && sample_input)
         last_sample <= input_bit;
@@ -83,6 +94,7 @@ module sequencer (
     if (!rst_n || stop || (running && executing && tick && !pulse_rise && remaining == 0 && halt_request)) begin
       rx_state <= EXECUTE;
       rx_mode <= 0;
+      streaming <= 0;
       pulse_rise <= 0;
       phase <= 0;
       bit_index <= 0;
@@ -99,6 +111,7 @@ module sequencer (
       running <= run;
       if (run && arm_rx) begin
         rx_mode <= 1;
+        streaming <= stream;
         rx_state <= WAIT_IDLE;
       end
     end else if (rx_state == WAIT_IDLE) begin
@@ -115,6 +128,11 @@ module sequencer (
       // Reject a short low glitch. Word zero runs one bit after mid-start.
       rx_state <= rx_sync ? WAIT_START : EXECUTE;
       countdown <= rx_sync ? 13'd0 : reload;
+    end else if (frame_done) begin
+      pc <= 0;
+      countdown <= 0;
+      sampled <= 0;
+      rx_state <= rx_sync ? WAIT_START : WAIT_IDLE;
     end else if (pulse_rise) begin
       // Finish the current instruction before decoding the next word.
       countdown <= reload;

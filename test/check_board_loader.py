@@ -44,7 +44,7 @@ class Board:
             self.uo_out.value = self.memory[address] ^ int(cmd == self.corrupt)
         elif cmd & 64:
             self.uo_out.value = 1
-        elif cmd in (2, 6, 0x32):
+        elif cmd in (2, 6, 14, 0x32):
             self.uo_out.value = 1 if self.reject_run else 3
         else:
             raise AssertionError(cmd)
@@ -57,13 +57,16 @@ class LoaderTests(unittest.TestCase):
         self.path = Path(folder.name) / "program.csv"
         self.board = Board()
 
-    def image(self, source="SET 1", rx=False):
-        rows = list(transactions(source, 434, rx=rx))
+    def image(self, source="SET 1", rx=False, stream=False):
+        rows = list(transactions(source, 434, rx=rx, stream=stream))
         self.path.write_text("uio_in,ui_in,expected_uo_out\n" +
                              "".join("0x%02X,0x%02X,0x%02X\n" % row for row in rows))
         return rows
 
     def test_launch_modes(self):
+        self.image(Path(__file__).with_name("uart_rx.asm").read_text(), stream=True)
+        start(self.board, load(self.board, self.path))
+        self.assertEqual(self.board.commands[-1], 14)
         for source, rx in [("SET 1", False), ("SHIFT 0", True), (probe_source(80), False)]:
             board = Board()
             rows = self.image(source, rx)

@@ -70,11 +70,13 @@ def divider_command(divider):
     return 0x40 | ((reload >> 8) << 1), reload & 255
 
 
-def transactions(source, divider=1, *, rx=False):
+def transactions(source, divider=1, *, rx=False, stream=False):
     """Start idle. Yield (command, data, expected output) after each edge."""
     words = assemble(source)
     bus = any(0xC1 <= word <= 0xC7 or 0xA0 <= word <= 0xAF for word in words)
-    if rx and (bus or divider < 4):
+    if stream and (rx or words != [0xF0]*8 + [0xC8, HALT]):
+        raise ValueError("use --stream with uart_rx.asm alone")
+    if (rx or stream) and (bus or divider < 4):
         raise ValueError("RX launch requires at least four clocks per bit and no bus instructions")
     command, data = divider_command(divider)
     yield command, data, 1
@@ -85,17 +87,19 @@ def transactions(source, divider=1, *, rx=False):
     for address, word in enumerate(image):
         yield 0x80 | (address << 1), 0, word
     # Open-drain programs need both shared pins released before launch.
-    yield (0x06 if rx else 0x32 if bus else 2), 0, 3
+    yield (0x0E if stream else 0x06 if rx else 0x32 if bus else 2), 0, 3
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--rx", action="store_true", help="arm on an idle-to-low transition on input 0")
+    parser.add_argument("--stream", action="store_true", help="repeat UART reception into the FIFO")
     parser.add_argument("--divider", type=int, default=1, help="clocks per tick (1..8192)")
     args = parser.parse_args()
     try:
-        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider, rx=args.rx))
+        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider,
+                                 rx=args.rx, stream=args.stream))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print("uio_in,ui_in,expected_uo_out")

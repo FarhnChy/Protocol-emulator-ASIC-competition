@@ -463,6 +463,60 @@ async def test_safe_fetch(dut):
 
 
 @cocotb.test()
+async def test_uart_stream(dut):
+    await initialize(dut)
+    source = Path(__file__).with_name("uart_rx.asm").read_text()
+
+    async def arm(divider):
+        for cmd, value, expected in transactions(source, divider, stream=True):
+            assert await execute_cycle(dut, cmd, data=value) == expected
+        for _ in range(5):
+            assert await execute_cycle(dut, data=1) == 3
+
+    async def frame(value, divider=4, stop=1):
+        for level in [0] + [(value >> i) & 1 for i in range(8)] + [stop]:
+            for _ in range(divider):
+                assert await execute_cycle(dut, data=level) == 3
+
+    async def read(cmd):
+        return await execute_cycle(dut, cmd, data=1)
+
+    await arm(4)
+    values = [0, 255, 0x55, 0xAA, 1, 2, 3, 4, 5]
+    for value in values:
+        await frame(value)
+    # At D=4 the ninth stop sample reaches the synchronizer output on
+    # this edge. Pop the oldest byte while accepting the ninth.
+    assert await read(0x1C) == 3
+    assert await read(0x1C) == 3
+    assert await read(0x18) == 8
+    await frame(99)
+    assert await read(0x18) == 0x88  # full, newest discarded
+    await frame(42, stop=0)
+    assert await read(0x18) == 0xC8
+    for value in values[1:]:
+        assert await read(0x1A) == value
+        assert await read(0x1A) == value
+        assert await read(0x1C) == 3
+    assert await read(0x18) == 0xC0
+    assert await read(0x1C) == 3
+    assert await read(0x1A) == 0
+    await frame(0x53)
+    assert await read(0x18) == 0xC1
+    assert await read(4) == 1
+    assert await read(0x1A) == 0x53
+    await arm(9)
+    assert await read(0x18) == 0
+    await frame(0x41, 9)
+    await frame(0x42, 9)
+    assert await read(0x18) == 2
+    assert await read(0x1A) == 0x41
+    assert await execute_cycle(dut, reset=True) == 1
+    assert await read(0x18) == 0
+    assert await read(0x1A) == 0
+
+
+@cocotb.test()
 async def test_uart_receive(dut):
     await initialize(dut)
     source = Path(__file__).with_name("uart_rx.asm").read_text()

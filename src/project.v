@@ -29,15 +29,27 @@ module tt_um_farhnchy_protocol_emulator (
   wire read_capture = rst_n && !busy && !running &&
                       (host_command == 8'h08 || host_command == 8'h0a || host_command == 8'h0c);
   wire programming = uio_in[7] && !busy && !running && rst_n;
-  wire arm_rx = uio_in == 8'h06;
+  wire stream = uio_in == 8'h0e;
+  wire arm_rx = uio_in == 8'h06 || stream;
   wire run_command = uio_in == 8'h02 || uio_in == 8'h32 || arm_rx;
   wire stop = host_command == 8'h04;
   wire [1:0] pull_low;
   reg bus_enabled, previous_run;
+  wire launch = run_command && !previous_run && !busy && !running && !stop;
+  wire frame_done, frame_ok;
+  wire [7:0] fifo_head, fifo_status;
+  wire streaming;
+  wire fifo_access = rst_n && !busy && (!running || streaming);
+  rx_fifo queue (
+      .clk(clk), .clear(!rst_n || launch),
+      .frame_done(frame_done), .frame_ok(frame_ok), .data(received),
+      .pop(fifo_access && uio_in == 8'h1c),
+      .head(fifo_head), .status(fifo_status)
+  );
   always @(posedge clk)
     if (!rst_n || stop)
       bus_enabled <= 0;
-    else if (!running && !busy && run_command && !previous_run)
+    else if (launch)
       bus_enabled <= uio_in[5];
   // Idle command 01hhhhh0 and ui_in carry a 13-bit tick period minus one.
   reg [12:0] reload;
@@ -53,6 +65,8 @@ module tt_um_farhnchy_protocol_emulator (
 
   // Finish any UART frame before sharing the dedicated outputs with the host.
   assign uo_out = programming ? read_data :
+                  fifo_access && uio_in == 8'h18 ? fifo_status :
+                  fifo_access && uio_in == 8'h1a ? fifo_head :
                   read_capture && uio_in[2] ? {7'b0, last_sample} :
                   read_capture ? (uio_in[1] ? {4'b0, received_count} : received) :
                   {pins, busy || running, tx};
@@ -83,7 +97,11 @@ module tt_um_farhnchy_protocol_emulator (
       .reload(reload),
       .clk(clk),
       .rst_n(rst_n),
-      .run(run_command && !previous_run && !busy),
+      .run(launch),
+      .stream(stream),
+      .streaming(streaming),
+      .frame_done(frame_done),
+      .frame_ok(frame_ok),
       .arm_rx(arm_rx),
       .last_sample(last_sample),
       .stop(stop),

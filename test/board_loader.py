@@ -26,9 +26,11 @@ def read_image(path):
         if 0xC1 <= word <= 0xC7 or 0xA0 <= word <= 0xAF:
             bus = True
     launch = rows[-1]
-    if launch not in ((2, 0, 3), (6, 0, 3), (0x32, 0, 3)) or bus != (launch[0] == 0x32):
+    if launch not in ((2, 0, 3), (6, 0, 3), (14, 0, 3), (0x32, 0, 3)) or bus != (launch[0] == 0x32):
         raise ValueError("invalid launch command")
-    if launch[0] == 6 and command == 0x40 and data < 3:
+    if launch[0] == 14 and [r[1] for r in rows[1:17]] != [240]*8 + [200] + [192]*7:
+        raise ValueError("invalid UART stream program")
+    if launch[0] in (6, 14) and command == 0x40 and data < 3:
         raise ValueError("UART RX needs at least four clocks per bit")
     return rows
 
@@ -69,7 +71,7 @@ def load(tt, path):
 
 def start(tt, launch):
     """Pulse RUN and leave the clock stopped just before the first instruction."""
-    if launch not in (2, 6, 0x32):
+    if launch not in (2, 6, 14, 0x32):
         raise ValueError("use the command returned by load")
     if launch == 0x32:
         if int(tt.uio_oe_pico.value) & 0x30 or int(tt.uio_out.value) & 0x30 != 0x30:
