@@ -20,6 +20,7 @@ I haven't tested it on fabricated silicon.
 | --- | --- | --- |
 | [Square wave](test/pulse.asm) | Output 2 alternates high and low | Precise timing with a loop |
 | [UART transmitter](docs/programmed-uart.md) | Output 2 sends the letter **A** repeatedly | A program can produce a serial data frame |
+| [SPI transmitter](test/spi.asm) | Output 3 clocks out four bits on output 2 | A single SET controls data, clock and chip select together |
 | [Traffic light](test/traffic.asm) | Outputs 2, 3 and 4 represent green, yellow and red | The program can read input 0 and decide when to change state |
 
 I started with a dedicated UART transmitter on output 0. The interesting
@@ -91,6 +92,23 @@ Idle | Start |      Data       | Stop | Jump
 Change `0x41` to `0x42` to send **B**. The generated program repeats one
 byte until stopped. [See the UART walkthrough](docs/programmed-uart.md).
 
+## Send four bits over SPI
+
+```sh
+python test/assembler.py test/spi.asm --divider 5
+```
+
+The demo repeats **1011** most significant bit first. Probe outputs 4
+(active-low chip select), 3 (SCLK) and 2 (MOSI). While select is low,
+sample MOSI on each rising edge of SCLK. The clock idles low (mode 0).
+At 50 MHz each tick lasts 100 ns, giving a 5 MHz clock during the burst.
+The receiver test checks two frames at each of two divider settings.
+
+Use a logic analyzer for this transmit-only demo. Reset, STOP and RUN
+initially drive select low, and loading drives readback on these pins.
+Isolate any peripheral until the first deselected tick and before stopping
+or reloading. The demo needs a receiver that accepts four-bit frames.
+
 ## Inside the chip
 
 | Part | What it does |
@@ -137,7 +155,7 @@ design targets. Silicon measurements will have to wait for fabrication.
 
 ## What I'm working on next
 
-1. **SPI** — Demonstrate a short transfer and verify when the receiver samples each bit.
+1. **SPI** — Extend the four-bit transmit demo to byte transfers and input capture.
 2. **Board loading** — Apply the assembler's output from a microcontroller and verify readback before RUN.
 3. **Input and bus support** — Explore UART reception and the ability to release a line for I²C.
 4. **Submission checks** — Review timing and area, finalize the pinout and document a repeatable demo.

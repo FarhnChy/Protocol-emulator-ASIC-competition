@@ -188,6 +188,33 @@ async def test_assembled_reload(dut):
     assert await execute_cycle(dut) == 1
 
 
+@cocotb.test()
+async def test_spi_mode_zero(dut):
+    await initialize(dut)
+    source = Path(__file__).with_name("spi.asm").read_text()
+    for divider in (1, 5):
+        for command, data, expected in transactions(source, divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        for _ in range(2):
+            received = []
+            previous_clock = 0
+            previous_data = 0
+            for cycle in range(12 * divider):
+                bus = await execute_cycle(dut)
+                assert bus & 0xE3 == 3
+                cs_n, sclk, mosi = ((bus >> pin) & 1 for pin in (4, 3, 2))
+                tick = cycle // divider
+                assert cs_n == (tick == 0 or tick >= 10)
+                assert sclk == (tick in (2, 4, 6, 8))
+                if sclk:
+                    assert mosi == previous_data
+                    if not previous_clock:
+                        received.append(mosi)
+                previous_clock, previous_data = sclk, mosi
+            assert received == [1, 0, 1, 1]
+        assert await execute_cycle(dut, 4) == 1
+
+
 async def launch(dut, program):
     for address, byte in enumerate(program):
         assert await host_cycle(dut, address, write=byte) == byte
