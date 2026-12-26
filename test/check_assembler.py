@@ -1,4 +1,6 @@
 import unittest
+from io import StringIO
+from loader import load
 from pathlib import Path
 
 from assembler import assemble, divider_command, transactions
@@ -32,6 +34,27 @@ class AssemblerTests(unittest.TestCase):
         for n in (0, 8193):
             with self.assertRaises(ValueError):
                 next(transactions("HALT", n))
+
+    def test_loader(self):
+        source = Path(__file__).with_name("probe.asm").read_text()
+        rows = list(transactions(source, 84, 160))
+        csv = "uio_in,ui_in,expected_uo_out\n" + "".join(
+            "%d,%d,%d\n" % row for row in rows)
+        calls = []
+
+        def cycle(cmd, data):
+            calls.append((cmd, data))
+            return dict((c, out) for c, _, out in rows).get(cmd, 1)
+
+        with self.assertRaises(ValueError):
+            load(StringIO(csv), cycle)
+        self.assertFalse(calls)
+        load(StringIO(csv), cycle, lambda: calls.append("released"))
+        self.assertEqual(calls[-3:], [(0, 0), "released", (2, 160)])
+        calls.clear()
+        with self.assertRaises(OSError):
+            load(StringIO(csv), lambda c, d: 0 if c == 128 else cycle(c, d), lambda: None)
+        self.assertNotIn((2, 160), calls)
 
     def test_errors_before_first_write(self):
         for source in ["", "# comment", "SET -1", "SET 64", "WAIT 0", "WAIT 65",

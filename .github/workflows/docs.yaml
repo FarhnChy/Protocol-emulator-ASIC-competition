@@ -13,5 +13,8 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Prepare datasheet
+        run: cp docs/info.txt docs/info.md
+
       - name: Build docs
         uses: TinyTapeout/tt-gds-action/docs@ttihp27a

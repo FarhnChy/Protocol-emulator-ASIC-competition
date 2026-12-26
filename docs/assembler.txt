@@ -58,7 +58,7 @@ such as `loop:`. Addresses start at zero. Integers can be decimal, hex
 | Source | Byte | Effect |
 |---|---|---|
 | SET n | n | Set uo_out[7:2] to n (0..63) |
-| WAIT n | 0x40 + n - 1 | Hold for another 1..64 clocks |
+| WAIT n | 0x40 + n - 1 | Hold for another 1..64 ticks |
 | JMP target | 0x80 + address | Jump to a label or instruction address |
 | SAMPLE n | 0xC8 + n | Capture synchronous ui_in[n] (0..7) |
 | JHIGH target | 0xE0 + address | Jump if the saved sample is high |
@@ -66,4 +66,21 @@ such as `loop:`. Addresses start at zero. Integers can be decimal, hex
 
 Branches must target an instruction in the source. Short programs fall
 through into HALT padding. Falling past word 15 triggers the RTL's invalid
-fetch stop. See the [datasheet](info.md) for the complete bus mapping.
+fetch stop. See the [datasheet](info.txt) for the complete bus mapping.
+
+Host adapter
+
+Use test/loader.py with the three-column CSV, a stopped clock and a
+reset, idle chip. Example Python call with board-specific callbacks
+
+    with open("probe.csv") as stream:
+        load(stream, cycle, release_bus)
+
+cycle(command, data) drives the host buses, pulses the clock once and
+returns the settled output byte. release_bus() switches host pins 4 and
+5 to inputs and connects the pulled-up I2C bus. Once released, cycle
+must leave those pins as inputs even when the command has zeroes there.
+For programs without open-drain instructions omit release_bus.
+After load returns, clear the command, supply runtime inputs and resume
+the clock. Board pin assignments and clock control depend on the board.
+The helper checks the image and aborts before RUN on a readback mismatch.

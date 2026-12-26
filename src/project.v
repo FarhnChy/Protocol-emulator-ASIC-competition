@@ -1,11 +1,10 @@
 /*
- * Copyright (c) 2024 Your Name
  * SPDX-License-Identifier: Apache-2.0
  */
 
 `default_nettype none
 
-module tt_um_example (
+module tt_um_farhnchy_protocol (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
     input  wire [7:0] uio_in,   // IOs: Input path
@@ -17,12 +16,16 @@ module tt_um_example (
 );
 
   wire tx, busy;
+  wire [7:0] result;
+  wire status;
+  wire [1:0] drive_low;
   wire [7:0] read_data;
   wire running, read_valid;
   wire [4:0] pc;
   wire [5:0] pins;
-  wire programming = uio_in[7] && !busy && !running && rst_n;
-  wire run_command = uio_in == 8'h02;
+  wire idle = !busy && !running && rst_n;
+  wire programming = uio_in[7] && idle;
+  wire run_command = (uio_in & 8'hcf) == 8'h02;
   reg previous_run;
   // Idle command 01hhhhh0 and ui_in carry a 13-bit tick period minus one.
   reg [12:0] reload;
@@ -37,9 +40,12 @@ module tt_um_example (
     previous_run <= rst_n && run_command;
 
   // Finish any UART frame before sharing the dedicated outputs with the host.
-  assign uo_out = programming ? read_data : {pins, busy || running, tx};
+  assign uo_out = programming ? read_data :
+                  idle && (uio_in & 8'hcf) == 8'h06 ? result :
+                  idle && (uio_in & 8'hcf) == 8'h08 ? {7'b0, status} :
+                  {pins, busy || running, tx};
   assign uio_out = 8'b0;
-  assign uio_oe  = 8'b0;
+  assign uio_oe  = {2'b0, drive_low, 4'b0};
 
   // Short divider for simulation. Choose a divider for the intended clock and baud.
   uart_tx #(.CYCLES_PER_BIT(4)) transmitter (
@@ -66,7 +72,11 @@ module tt_um_example (
       .clk(clk),
       .rst_n(rst_n),
       .run(run_command && !previous_run && !busy),
-      .stop(uio_in == 8'h04),
+      .stop((uio_in & 8'hcf) == 8'h04),
+      .sda(uio_in[4]),
+      .drive_low(drive_low),
+      .result(result),
+      .status(status),
       .valid(read_valid),
       .instruction(read_data),
       .inputs(ui_in),

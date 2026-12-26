@@ -159,7 +159,7 @@ async def test_uart_owns_busy_cycles(dut):
     assert await step(dut) == (1, 0)
 
 
-async def execute_cycle(dut, command=0, reset=False, data=0):
+async def execute_cycle(dut, command=0, reset=False, data=0, oe=0):
     """Sample the entire output bus after one clock."""
     await FallingEdge(dut.clk)
     dut.uio_in.value = command
@@ -167,7 +167,8 @@ async def execute_cycle(dut, command=0, reset=False, data=0):
     dut.rst_n.value = int(not reset)
     await RisingEdge(dut.clk)
     await ReadOnly()
-    assert int(dut.uio_oe.value) == int(dut.uio_out.value) == 0
+    assert int(dut.uio_oe.value) == oe
+    assert int(dut.uio_out.value) == 0
     return int(dut.uo_out.value)
 
 
@@ -348,3 +349,77 @@ async def test_divider_control(dut):
     await launch(dut, [1, 2, 0xC0])
     for expected in [7, 11, 1]:
         assert await execute_cycle(dut) == expected
+
+
+async def load_example(dut, name, divider, value):
+    await execute_cycle(dut, 4)
+    source = Path(__file__).with_name(name + ".asm").read_text()
+    for command, data, expected in transactions(source, divider, value):
+        assert await execute_cycle(dut, command, data=data) == expected
+
+
+@cocotb.test()
+async def test_receive(dut):
+    await initialize(dut)
+    for value, stop, divider in [(0x96, 1, 54), (0, 0, 3), (255, 1, 5)]:
+        await load_example(dut, "receive", divider, 1)
+        for level in [1, 0, 1, 1]:
+            await execute_cycle(dut, data=level)
+        for _ in range(10 * divider):
+            assert await execute_cycle(dut, data=1) == 3
+        for bit in [0] + [(value >> i) & 1 for i in range(8)] + [stop]:
+            for _ in range(8 * divider):
+                bus = await execute_cycle(dut, data=bit)
+        assert bus == 1
+        assert await execute_cycle(dut, 6) == value
+        assert await execute_cycle(dut, 8) == stop
+
+
+@cocotb.test()
+async def test_spi_exchange(dut):
+    await initialize(dut)
+    for mode in range(4):
+        idle, phase = divmod(mode, 2)
+        for tx, rx in [(0x96, 0x37), (0x69, 0xCA)]:
+            await load_example(dut, f"spi{mode}", 2, tx)
+            previous = 4 | (idle << 1)
+            edges, received = [], []
+            for cycle in range(90):
+                miso = (rx >> max(0, 7 - len(received))) & 1
+                bus = await execute_cycle(dut, data=miso)
+                pins = bus >> 2
+                if not pins & 4 and (pins ^ previous) & 2:
+                    edges.append(cycle)
+                    if (pins >> 1) & 1 == (idle ^ phase ^ 1):
+                        received.append(pins & 1)
+                previous = pins
+                if not bus & 2:
+                    break
+            assert bus == 1 + ((4 | idle << 1) << 2)
+            assert len(edges) == 16
+            assert all(b - a == 4 for a, b in zip(edges, edges[1:]))
+            assert received == [int(b) for b in f"{tx:08b}"]
+            assert await execute_cycle(dut, 6) == rx
+
+
+@cocotb.test()
+async def test_probe(dut):
+    await initialize(dut)
+    for nack, divider in [(0, 84), (1, 21)]:
+        await load_example(dut, "probe", divider, 0xA0)
+        states = [1, 1, 1, 3]
+        for bit in "10100000":
+            low = int(bit == "0")
+            states.extend([2 | low, low, low, low, 2 | low, 2 | low])
+        states.extend([2, 2, 0, 0, 0, 2, 3, 3, 3, 1, 1, 1, 0])
+        for tick, state in enumerate(states):
+            sda = nack if 54 <= tick <= 56 else 1
+            for _ in range(divider):
+                assert await execute_cycle(dut, sda << 4, oe=state << 4) == 3
+        assert await execute_cycle(dut, 0x30) == 1
+        assert await execute_cycle(dut, 0x38) == nack
+    for reset in (True, False):
+        await load_example(dut, "probe", 1, 0)
+        for state in [1, 1, 1, 3]:
+            await execute_cycle(dut, oe=state << 4)
+        assert await execute_cycle(dut, 0x34, reset=reset) == 1

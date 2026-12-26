@@ -15,5 +15,8 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Prepare datasheet
+        run: cp docs/info.txt docs/info.md
+
       - name: FPGA bitstream for TT ASIC Sim (ICE40UP5K)
         uses: TinyTapeout/tt-gds-action/fpga/ice40up5k@ttihp27a

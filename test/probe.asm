@@ -1,0 +1,16 @@
+HOLDOD 1   # START
+OD 3
+bit: ODBIT
+     RELEASECLK
+     WAIT 2
+     LOWCLK
+     NEXT bit
+OD 2
+WAIT 1
+OD 0
+WAIT 1
+CHECKSDA
+LOWCLK
+HOLDOD 3
+HOLDOD 1
+OD 0   # STOP, then fall through

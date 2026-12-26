@@ -1,0 +1,56 @@
+EXPLAINING THE PROJECT
+
+Thirty-second version
+
+I worked on a programmable digital chip that can speak different serial
+protocols. A Python assembler turns a short text program into bytes.
+The Verilog hardware reads those bytes and changes or samples pins at
+specific times. I can switch from sending a UART character to exchanging
+an SPI byte by loading a different program. I used simulation to check
+the actual pin timing and the bytes a receiver would see.
+
+Demo in three steps
+
+1. Open test/pulse.asm. Count four ticks high and four low. A tick is
+   one programmed time interval. The jump uses one of the low ticks.
+2. Open test/spi0.asm. OUTBIT presents data, SHIFT takes a reply and
+   NEXT repeats the loop eight times. Both sides exchange a byte in the
+   same eight clock cycles.
+3. Open test/test.py and find test_spi_exchange. It checks the outgoing
+   bits on the appropriate clock edges, counts the edges, measures the
+   spacing and reads back a different incoming byte. That catches errors
+   that a simple loopback could hide.
+
+Why only 16 bytes?
+
+Small memories built from flip-flops cost chip area. A loop counter lets
+the same few instructions handle all eight bits. The tradeoff is limited
+space for buffering or large transactions. A host must reload or restart
+the engine between many operations.
+
+How do the protocols differ?
+
+UART sends a start bit, data and a stop bit. The two ends agree on speed
+because there is no shared clock wire. A two-stage synchronizer reduces
+the risk of sampling an input while it changes. The receive program checks
+near the middle of each bit.
+
+SPI has a clock wire. The mode selects its idle level and which edge
+samples data. The host and peripheral can send and receive simultaneously.
+
+I2C devices share two wires. The chip pulls a wire low or lets it go.
+A resistor brings a released wire high. The probe sends an address and
+releases the data wire so the other device can acknowledge by pulling it
+low on the ninth clock.
+
+What has been proven?
+
+RTL simulation checks digital behavior. Synthesis checks that the design
+can be expressed as logic gates. A routed layout, timing verification and
+a physical board test each answer different questions. Quote only results
+that have actually been verified. The example I2C program is an address
+probe. The SPI and UART receive examples handle one byte per run.
+
+Practice explaining why the jump counts, why UART samples near the middle,
+and why the probe must release SDA. Be clear about which work you did
+yourself and how AI helped with implementation and verification.

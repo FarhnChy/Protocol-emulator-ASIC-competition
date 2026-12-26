@@ -13,6 +13,11 @@ OPS = {
     "JHIGH": (0xE0, 0, 15),
 }
 HALT = 0xC0
+OPS.update({"OD": (0xD0, 0, 3), "HOLDOD": (0xDD, 1, 3), "OUTBIT": (0xD8, 0, 1),
+            "SHIFT": (0xDA, 0, 1), "NEXT": (0xF0, 0, 15)})
+SINGLE = {"PARK": 0xC3, "HALT": HALT, "WAITLOW": 0xC1, "CHECKRX": 0xC2,
+          "ODBIT": 0xD4, "RELEASECLK": 0xD5, "LOWCLK": 0xD6,
+          "CHECKSDA": 0xD7, "INBIT": 0xDC}
 
 
 def assemble(source):
@@ -35,14 +40,14 @@ def assemble(source):
     words = []
     for number, parts in lines:
         op = parts[0].upper()
-        if op == "HALT" and len(parts) == 1:
-            words.append(HALT)
+        if op in SINGLE and len(parts) == 1:
+            words.append(SINGLE[op])
             continue
         if op not in OPS or len(parts) != 2:
             raise ValueError(f"line {number}: invalid instruction {' '.join(parts)}")
         base, low, high = OPS[op]
         arg = parts[1]
-        if op in ("JMP", "JHIGH") and arg in labels:
+        if op in ("JMP", "JHIGH", "NEXT") and arg in labels:
             value = labels[arg]
         else:
             try:
@@ -51,7 +56,7 @@ def assemble(source):
                 raise ValueError(f"line {number}: unknown operand {arg!r}") from None
         if not low <= value <= high:
             raise ValueError(f"line {number}: {op} expects {low}..{high}")
-        if op in ("JMP", "JHIGH") and value >= len(lines):
+        if op in ("JMP", "JHIGH", "NEXT") and value >= len(lines):
             raise ValueError(f"line {number}: target outside program")
         words.append(base + value - low)
     return words
@@ -64,8 +69,10 @@ def divider_command(divider):
     return 0x40 | ((reload >> 8) << 1), reload & 255
 
 
-def transactions(source, divider=1):
+def transactions(source, divider=1, data_byte=0):
     """Start idle. Yield (command, data, expected output) after each edge."""
+    if not 0 <= data_byte <= 255:
+        raise ValueError("byte must be in 0..255")
     words = assemble(source)
     command, data = divider_command(divider)
     yield command, data, 1
@@ -75,16 +82,17 @@ def transactions(source, divider=1):
         yield 0xC0 | (address << 1), word, word
     for address, word in enumerate(image):
         yield 0x80 | (address << 1), 0, word
-    yield 2, 0, 3  # RUN
+    yield 2, data_byte, 3  # RUN
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--divider", type=int, default=1, help="clocks per tick (1..8192)")
+    parser.add_argument("--byte", type=lambda s: int(s, 0), default=0)
     args = parser.parse_args()
     try:
-        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider))
+        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider, args.byte))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print("uio_in,ui_in,expected_uo_out")

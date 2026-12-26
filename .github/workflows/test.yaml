@@ -26,6 +26,8 @@ jobs:
       - name: Run tests
         run: |
           cd test
+          python check_assembler.py
+          python check_uart_program.py
           make clean
           make
           # make will return success even if the tests fail, so check results.xml for failed tests
