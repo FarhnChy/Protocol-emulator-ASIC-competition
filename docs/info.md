@@ -89,7 +89,7 @@ Bits 7–6 select an operation. Bits 5–0 hold its operand.
 | Bits | Operation | Effect |
 | --- | --- | --- |
 | 00 | SET | Copy operand to `uo_out[7:2]` in one clock. Hold until changed or stopped. |
-| 01 | WAIT | Keep the pins unchanged for operand + 1 clocks (1–64). |
+| 01 | WAIT | Keep the pins unchanged for operand + 1 ticks (1–64). |
 | 10 | JMP or NIBBLE | Jump to address 0–15 or send four bits in open-drain mode. |
 | 11 | Extended | Decode the full byte as described below. |
 
