@@ -75,7 +75,7 @@ USB connection. Keep peripherals isolated during loading. [SPI](docs/spi.md)
 needs chip-select gating and [I²C](docs/i2c.md) needs pull-ups.
 The MicroPython loader has been tested against a board model.
 
-[Competition scope](COMPETITION_RULES.md) · [Build results](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions)
+[Competition scope](COMPETITION_RULES.md) · [Submission summary](docs/submission.md) · [Build results](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions)
 
 I used AI to help write Verilog, build the Python assembler and loader,
 design simulation tests and document the results.
