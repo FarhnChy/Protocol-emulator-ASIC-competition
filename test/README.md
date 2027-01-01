@@ -1,23 +1,33 @@
-# Loader and UART RTL simulation
+# Verification and build results
 
-From the repository root in Linux, WSL, or the project dev container, use
-Python 3.11 (as in CI), GNU Make, and Icarus Verilog (`iverilog` and `vvp`).
-If you already have an activated project environment, use it and skip creating
-another virtual environment.
+The Python checks cover the assembler, protocol generators and a model of
+the board interface. Cocotb drives the Verilog through its pins. It checks
+reset and invalid fetches, divider timing, UART frames, SPI clock edges and
+I²C acknowledgements. The streaming test sends consecutive frames, fills
+the queue, pops as a frame arrives and checks framing and overflow flags.
+
+## Run the checks
+
+From the repository root with Python 3.11, run `python verify.py --software`
+for just the standard-library checks. Keep assertions enabled.
+
+For the full suite use Linux or WSL with a Linux distribution. Install GNU Make,
+Icarus Verilog (including vvp) and Python with venv support. On Debian 12 use
+`sudo apt-get install make iverilog python3 python3-venv` after updating apt.
 
 ```sh
 python3 -m venv /tmp/protocol-uart-venv
-source /tmp/protocol-uart-venv/bin/activate
+. /tmp/protocol-uart-venv/bin/activate
 python -m pip install -r test/requirements.txt
-cd test
-make -B
-python -m cocotb_tools.check_results results.xml
+python verify.py
 ```
 
-The results checker verifies the Cocotb report. Read its exit status as well
-as the simulation log. You can optionally compile the design on its own with
-`iverilog -Wall -s tt_um_example -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v`
-from `test/`.
+The requirements pin direct packages only. Use the activated environment
+so Python and cocotb-config agree. The runner checks software first,
+removes stale XML, runs a clean Icarus build in `test/` and invokes
+`python -m cocotb_tools.check_results results.xml` there. Missing tools,
+failed commands and failed reports give a nonzero exit. See
+[contributing](../CONTRIBUTING.md) for the separate CI lint command.
 
 ## Read the waveform
 
@@ -43,36 +53,48 @@ Busy stays high for the entire 40-clock frame (800 ns) and falls at the end of
 the stop bit. TX stays high into idle. The input byte changes during the frame
 while the transmitted bits follow the byte captured at acceptance.
 
-## Verification record
+### Why holding RUN starts the program only once
 
-For the loader, run `python test/check_loader.py | yosys -Q -s -` from
-the repo root. Expect 112 successful bounded SAT checks. These check selected
-sequences on the RTL, independently of the eight Cocotb tests. They do not
-cover arbitrary programs, physical timing or gate-level behavior.
+In `test_wait_and_halt`, follow the first iteration with the divider at its
+reset value of one clock per tick. The program is `SET 63`, `WAIT 1`, `HALT`.
+`launch()` uses `host_cycle()` to write and check each byte. Then
+`execute_cycle()` drives RUN (`uio_in = 0x02`) on a falling edge and samples
+the outputs after the next rising edge. Keep RUN high for the whole trace.
 
-- GitHub Actions on the original adder commit `a68b701` passed
-  [RTL simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/41255309178)
-  and the GDS, precheck, and gate-level jobs in the
-  [physical workflow](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/41255309267).
-  The viewer and the separate docs workflow failed.
-- The Windows machine had no WSL distribution or GNU Make. Installing
-  `test/requirements.txt` succeeded with portable CPython 3.11 in a temporary
-  virtual environment. The Cocotb Icarus runner was tried on both versions,
-  but Windows Application Control blocked Icarus's `vvp.tgt` before either
-  simulation ran. Both result checks exited 1 because there was no XML report.
-  The waveform walkthrough above describes the expected trace.
-- `python -m py_compile test/test.py`, the Icarus compile-only check, and
-  `git diff --check` exited successfully. The Yosys structural check could
-  not run in this Windows environment.
-- UART commit `b8f222f` passed all three tests in
-  [RTL](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/44675587440)
-  and [gate-level simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/44675587415).
-  GDS and precheck passed. Viewer deployment failed. These results predate
-  the loader and its two new tests.
+| Rising edge | Action | Expected `uo_out` after the edge |
+| --- | --- | --- |
+| 1 | Accept RUN | `0x03` (busy, TX idle high) |
+| 2 | SET 63 raises all six pins | `0xFF` |
+| 3 | WAIT 1 holds those pins for one more tick | `0xFF` |
+| 4 | HALT clears the pins and busy | `0x01` |
+| 5–6 | Remain idle despite RUN still being high | `0x01` |
+
+In `src/project.v`, the register `previous_run` remembers whether the
+previous rising edge saw a run command. The nonblocking assignment
+`previous_run <= rst_n && run_command` lets the sequencer see the old
+value on edge 1. It accepts the launch, then `previous_run` becomes 1.
+After HALT, that 1 still blocks a second launch. Drive a non-RUN command
+for a rising edge before requesting another run. See `test_divider_control`
+for a STOP followed by a fresh RUN without rewriting the program.
+
+## Evidence and additional checks
+
+[Submission evidence](../docs/submission.md) lists the exact commits and
+hosted jobs. Pushes affecting src, info.yaml, test inputs or the GDS workflow
+trigger physical checks. Use manual dispatch for a specific branch if needed.
+
+For bounded checks, run from the root in Bash with Yosys on PATH.
+
+```bash
+set -o pipefail
+python test/check_loader.py | yosys -Q -s -
+```
+
+These checks exercise selected sequences, not all programs.
 
 ## Gate-level simulation
 
 After hardening, place the matching gate-level netlist in
-`test/gate_level_netlist.v` and set up the PDK models as described in the
-[baseline guide](../docs/baseline.md). Then run `make -B GATES=yes` and the
+`test/gate_level_netlist.v` and set up the PDK models under `$PDK_ROOT/ihp-sg13cmos5l/libs.ref`
+(see [Makefile](Makefile)). Then run `make -B GATES=yes` and the
 same results checker from `test/`.

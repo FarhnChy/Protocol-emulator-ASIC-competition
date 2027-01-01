@@ -4,6 +4,8 @@ from pathlib import Path
 
 import cocotb
 from assembler import transactions
+from spi_program import spi_source
+from i2c_program import probe_source
 from uart_program import uart_program
 from traffic_light import PROGRAM
 from cocotb.clock import Clock
@@ -159,7 +161,7 @@ async def test_uart_owns_busy_cycles(dut):
     assert await step(dut) == (1, 0)
 
 
-async def execute_cycle(dut, command=0, reset=False, data=0):
+async def execute_cycle(dut, command=0, reset=False, data=0, oe=0):
     """Sample the entire output bus after one clock."""
     await FallingEdge(dut.clk)
     dut.uio_in.value = command
@@ -167,7 +169,8 @@ async def execute_cycle(dut, command=0, reset=False, data=0):
     dut.rst_n.value = int(not reset)
     await RisingEdge(dut.clk)
     await ReadOnly()
-    assert int(dut.uio_oe.value) == int(dut.uio_out.value) == 0
+    assert int(dut.uio_oe.value) == oe
+    assert int(dut.uio_out.value) == 0
     return int(dut.uo_out.value)
 
 
@@ -219,6 +222,195 @@ async def launch(dut, program):
     for address, byte in enumerate(program):
         assert await host_cycle(dut, address, write=byte) == byte
     assert await execute_cycle(dut, 0x02) == 3  # TX idle, busy, pins low
+
+
+@cocotb.test()
+async def test_i2c_probe(dut):
+    await initialize(dut)
+    for address, nack, divider in [(0x50, 0, 1), (0x2B, 1, 3), (0x50, 0, 125)]:
+        for command, data, expected in transactions(probe_source(address), divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        # Expected enables, SDA above SCL. Released lines have pull-ups.
+        trace = [2, 2]
+        for bit in f"{address:07b}01":  # write bit, then release for ACK
+            low = 2 if bit == "0" else 0
+            trace.extend([trace[-1] | 1, low | 1, low, low])
+        trace.extend([1, 3, 2, 2, 0])
+        previous = 0
+        for tick, mask in enumerate(trace):
+            for cycle in range(divider):
+                target = 2 if not nack and 36 <= tick <= 38 else 0
+                levels = (3 & ~(previous | target)) << 4
+                assert await execute_cycle(dut, levels, oe=mask << 4) == 3
+                previous = mask
+        assert await execute_cycle(dut, 0x30) == 1
+        assert await execute_cycle(dut, 0x3A) == 1
+        assert await execute_cycle(dut, 0x38) == nack
+
+
+@cocotb.test()
+async def test_i2c_write(dut):
+    await initialize(dut)
+    for data, acks, divider in [(0x59, [0, 0], 1), (0, [1], 3), (255, [0, 1], 2)]:
+        source = probe_source(0x53, data)
+        for command, value, expected in transactions(source, divider):
+            assert await execute_cycle(dut, command, data=value) == expected
+        # Build expected SDA/SCL enables independently of instruction boundaries.
+        trace = [2, 2]
+        target_low = set()
+        for index, nack in enumerate(acks):
+            byte = 0xA6 if index == 0 else data
+            for bit in f"{byte:08b}":
+                low = 2 if bit == "0" else 0
+                trace.extend([trace[-1] | 1, low | 1, low, low])
+            ack_tick = len(trace)
+            trace.extend([trace[-1] | 1, 1, 0, 0])
+            if index == 0:
+                trace.append(0)  # JHIGH keeps SCL high
+            if not nack:
+                target_low.update(range(ack_tick + 2, len(trace) + 1))
+        trace.extend([1, 3, 2, 2, 0])
+        previous = 0
+        for tick, mask in enumerate(trace):
+            for _ in range(divider):
+                target = 2 if tick in target_low else 0
+                levels = (3 & ~(previous | target)) << 4
+                assert await execute_cycle(dut, levels, oe=mask << 4) == 3
+                previous = mask
+        assert await execute_cycle(dut, 0x30) == 1
+        assert await execute_cycle(dut, 0x3A) == len(acks)
+        assert await execute_cycle(dut, 0x38) == acks[-1]
+        assert await execute_cycle(dut, 0x3C) == acks[-1]
+
+
+@cocotb.test()
+async def test_open_drain_abort(dut):
+    await initialize(dut)
+    for reset in (False, True):
+        await launch(dut, [0xC7, 0xC3, 0xC0])
+        assert await execute_cycle(dut) == 3  # ordinary RUN keeps drivers off
+        assert await execute_cycle(dut, 4) == 1
+        assert await execute_cycle(dut, 0x32) == 3
+        assert await execute_cycle(dut, 0x30, oe=0x30) == 3
+        assert await execute_cycle(dut, 0, oe=0x30) == 3
+        assert await execute_cycle(dut, 0, oe=0x10) == 3
+        assert await execute_cycle(dut, 0x20 if reset else 0x24, reset=reset) == 1
+        assert await execute_cycle(dut, 0x3A) == 0
+
+
+@cocotb.test()
+async def test_spi_exchange(dut):
+    await initialize(dut)
+    for mode, divider, tx, rx in [(0, 1, 0xA6, 0x53), (3, 3, 0x55, 0x96),
+                                  (0, 2, 0xFF, 0), (3, 1, 0, 255)]:
+        source = spi_source(tx, mode, capture=True)
+        for command, data, expected in transactions(source, divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        first = 1 if mode == 0 else 2
+        for cycle in range((first + 18) * divider):
+            tick, phase = divmod(cycle, divider)
+            offset = tick - first
+            if 0 <= offset < 16:
+                bit = 7 - offset // 2
+                # Change input outside sample edges to expose early/late capture.
+                sample = offset % 2 == 1 and phase == 0
+                miso = ((rx >> bit) & 1) ^ int(not sample)
+                expected = 3 | (((tx >> bit) & 1) << 3) | ((offset & 1) << 2)
+            else:
+                miso = 0
+                idle = tick == 0 or offset == 17
+                pins = (4 if idle else 0) | int(mode == 3)
+                if mode == 3 and offset == 16:
+                    pins |= (tx & 1) << 1
+                expected = 3 | (pins << 2)
+            assert await execute_cycle(dut, data=miso) == expected
+        assert await execute_cycle(dut) == 1
+        assert await execute_cycle(dut, 0x0A) == 8
+        assert await execute_cycle(dut, 0x08) == rx
+
+
+@cocotb.test()
+async def test_capture_lifetime(dut):
+    await initialize(dut)
+    await launch(dut, [0xF7] + list(range(0xF0, 0xF8)) + [0xC0])
+    assert await execute_cycle(dut, data=128) == 3
+    for i in range(8):
+        assert await execute_cycle(dut, 8, data=(1 << i) if i % 2 else 0) == 3
+    assert await execute_cycle(dut) == 1
+    assert await execute_cycle(dut, 10) == 8
+    assert await execute_cycle(dut, 8) == 0x55
+    await launch(dut, [0xF7, 0xF8])
+    assert await execute_cycle(dut, data=128) == 3
+    assert await execute_cycle(dut) == 3
+    assert await execute_cycle(dut, 4, data=1) == 1
+    assert await execute_cycle(dut, 10) == 1
+    assert await execute_cycle(dut, 8) == 1
+    assert await execute_cycle(dut, reset=True) == 1
+    assert await execute_cycle(dut, 10) == 0
+    assert await execute_cycle(dut, 8) == 0
+
+
+@cocotb.test()
+async def test_spi_mode0(dut):
+    await initialize(dut)
+    for byte, divider in [(0xA6, 3), (0, 1), (255, 2), (0x55, 1)]:
+        for command, data, expected in transactions(spi_source(byte), divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        for _ in range(2):
+            received = 0
+            for tick in range(20):
+                for _clock in range(divider):
+                    bus = await execute_cycle(dut)
+                    assert bus & 0xE3 == 3
+                    sclk, mosi, cs_n = (bus >> 2) & 1, (bus >> 3) & 1, (bus >> 4) & 1
+                    assert cs_n == (tick == 0 or tick >= 18)
+                    assert sclk == (2 <= tick <= 16 and tick % 2 == 0)
+                    if 1 <= tick <= 16:
+                        assert mosi == (byte >> (7 - (tick-1)//2)) & 1
+                    if sclk and _clock == 0:
+                        received = (received << 1) | mosi
+            assert received == byte
+        assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
+async def test_spi_mode3(dut):
+    await initialize(dut)
+    for byte, divider in [(0xA6, 3), (0, 1), (255, 2), (0x55, 1)]:
+        for command, data, expected in transactions(spi_source(byte, mode=3), divider):
+            assert await execute_cycle(dut, command, data=data) == expected
+        for _ in range(2):
+            samples = []
+            previous_clock = 1
+            previous_data = 0
+            for cycle in range(21 * divider):
+                bus = await execute_cycle(dut)
+                tick = cycle // divider
+                clock, data, cs = (bus >> 2) & 1, (bus >> 3) & 1, (bus >> 4) & 1
+                assert bus & 0xE3 == 3
+                assert cs == (tick == 0 or tick >= 19)
+                assert clock == (tick < 2 or tick >= 18 or tick % 2 == 1)
+                if not cs and clock:
+                    assert data == previous_data
+                    if not previous_clock:
+                        samples.append(data)
+                previous_clock, previous_data = clock, data
+            assert samples == [int(bit) for bit in f"{byte:08b}"]
+        assert await execute_cycle(dut, 4) == 1
+
+
+@cocotb.test()
+async def test_pulse_abort(dut):
+    await initialize(dut)
+    for reset in (False, True):
+        await launch(dut, [0xDF, 0xC0])
+        assert await execute_cycle(dut) == 123
+        if reset:
+            assert await execute_cycle(dut) == 127
+        assert await execute_cycle(dut, 0 if reset else 4, reset=reset) == 1
+        await launch(dut, [1, 0xC0])
+        assert await execute_cycle(dut) == 7
+        assert await execute_cycle(dut) == 1
 
 
 @cocotb.test()
@@ -295,6 +487,90 @@ async def test_safe_fetch(dut):
     assert await execute_cycle(dut) == 3
     assert await execute_cycle(dut) == 11
     assert await execute_cycle(dut) == 1
+
+
+@cocotb.test()
+async def test_uart_stream(dut):
+    await initialize(dut)
+    source = Path(__file__).with_name("uart_rx.asm").read_text()
+
+    async def arm(divider):
+        for cmd, value, expected in transactions(source, divider, stream=True):
+            assert await execute_cycle(dut, cmd, data=value) == expected
+        for _ in range(5):
+            assert await execute_cycle(dut, data=1) == 3
+
+    async def frame(value, divider=4, stop=1):
+        for level in [0] + [(value >> i) & 1 for i in range(8)] + [stop]:
+            for _ in range(divider):
+                assert await execute_cycle(dut, data=level) == 3
+
+    async def read(cmd):
+        return await execute_cycle(dut, cmd, data=1)
+
+    await arm(4)
+    values = [0, 255, 0x55, 0xAA, 1, 2, 3, 4, 5]
+    for value in values:
+        await frame(value)
+    # At D=4 the ninth stop sample reaches the synchronizer output on
+    # this edge. Pop the oldest byte while accepting the ninth.
+    assert await read(0x1C) == 3
+    assert await read(0x1C) == 3
+    assert await read(0x18) == 8
+    await frame(99)
+    assert await read(0x18) == 0x88  # full, newest discarded
+    await frame(42, stop=0)
+    assert await read(0x18) == 0xC8
+    for value in values[1:]:
+        assert await read(0x1A) == value
+        assert await read(0x1A) == value
+        assert await read(0x1C) == 3
+    assert await read(0x18) == 0xC0
+    assert await read(0x1C) == 3
+    assert await read(0x1A) == 0
+    await frame(0x53)
+    assert await read(0x18) == 0xC1
+    assert await read(4) == 1
+    assert await read(0x1A) == 0x53
+    await arm(9)
+    assert await read(0x18) == 0
+    await frame(0x41, 9)
+    await frame(0x42, 9)
+    assert await read(0x18) == 2
+    assert await read(0x1A) == 0x41
+    assert await execute_cycle(dut, reset=True) == 1
+    assert await read(0x18) == 0
+    assert await read(0x1A) == 0
+
+
+@cocotb.test()
+async def test_uart_receive(dut):
+    await initialize(dut)
+    source = Path(__file__).with_name("uart_rx.asm").read_text()
+    for byte, divider, stop_bit in [(0xA6, 4, 1), (0, 9, 1), (255, 8, 0), (0x53, 434, 1)]:
+        for command, data, expected in transactions(source, divider, rx=True):
+            assert await execute_cycle(dut, command, data=data) == expected
+        # Idle, single-clock glitch and enough idle to reject a false start.
+        for level in [1]*5 + [0] + [1]*(divider + 3):
+            assert await execute_cycle(dut, data=level) == 3
+        for bit in [0] + [(byte >> i) & 1 for i in range(8)] + [stop_bit]:
+            for _ in range(divider):
+                assert await execute_cycle(dut, data=bit) == 3
+        for _ in range(divider + 4):
+            if await execute_cycle(dut, data=1) == 1:
+                break
+        else:
+            raise AssertionError("receiver did not halt")
+        assert await execute_cycle(dut, 10) == 8
+        assert await execute_cycle(dut, 8) == byte
+        assert await execute_cycle(dut, 12) == stop_bit
+    # Re-arm while low. No idle edge means no data, and STOP must still work.
+    assert await execute_cycle(dut, 6) == 3
+    for _ in range(8):
+        assert await execute_cycle(dut) == 3
+    assert await execute_cycle(dut, 4) == 1
+    assert await execute_cycle(dut, 10) == 0
+    assert await execute_cycle(dut, 12) == 0
 
 
 @cocotb.test()

@@ -1,5 +1,7 @@
 # Tiny Tapeout template baseline
 
+> Historical template notes only. See the [current setup](../test/README.md).
+
 ## Scope and provenance
 
 This stage establishes the official template flow only. No programmable engine
@@ -31,7 +33,7 @@ response. Use the commit-linked files below as evidence:
 - [Template Makefile](https://github.com/TinyTapeout/ttihp-verilog-template/blob/4b1204ab387b5ab94db1d57067051d8d89a2f83c/test/Makefile):
   defaults gate-level models to CMOS5L, including separate UDP models when present.
 - [Metadata](https://github.com/TinyTapeout/ttihp-verilog-template/blob/4b1204ab387b5ab94db1d57067051d8d89a2f83c/info.yaml):
-  lists 6x4 as supported. Our `info.yaml` selects it.
+  lists 6x4 as supported. That was the initial size. The current design uses 8x4.
 - The imported devcontainer also selects CMOS5L and LibreLane `3.1.0.dev4`.
 
 The older `cmos5l` branch uses the experimental `ihp-cmos5l` action reference;

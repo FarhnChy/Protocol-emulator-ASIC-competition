@@ -10,7 +10,13 @@ OPS = {
     "WAIT": (0x40, 1, 64),
     "JMP": (0x80, 0, 15),
     "SAMPLE": (0xC8, 0, 7),
+    "PULSE": (0xD0, 0, 15),
     "JHIGH": (0xE0, 0, 15),
+    "SHIFT": (0xF0, 0, 7),
+    "XFER": (0xF8, 0, 7),
+    "DRIVE": (0xC4, 0, 3),
+    "BIT": (0xC1, 0, 1),
+    "NIBBLE": (0xA0, 0, 15),
 }
 HALT = 0xC0
 
@@ -35,8 +41,8 @@ def assemble(source):
     words = []
     for number, parts in lines:
         op = parts[0].upper()
-        if op == "HALT" and len(parts) == 1:
-            words.append(HALT)
+        if op in ("HALT", "READBIT") and len(parts) == 1:
+            words.append(HALT if op == "HALT" else 0xC3)
             continue
         if op not in OPS or len(parts) != 2:
             raise ValueError(f"line {number}: invalid instruction {' '.join(parts)}")
@@ -64,9 +70,14 @@ def divider_command(divider):
     return 0x40 | ((reload >> 8) << 1), reload & 255
 
 
-def transactions(source, divider=1):
+def transactions(source, divider=1, *, rx=False, stream=False):
     """Start idle. Yield (command, data, expected output) after each edge."""
     words = assemble(source)
+    bus = any(0xC1 <= word <= 0xC7 or 0xA0 <= word <= 0xAF for word in words)
+    if stream and (rx or words != [0xF0]*8 + [0xC8, HALT]):
+        raise ValueError("use --stream with uart_rx.asm alone")
+    if (rx or stream) and (bus or divider < 4):
+        raise ValueError("RX launch requires at least four clocks per bit and no bus instructions")
     command, data = divider_command(divider)
     yield command, data, 1
     # STOP preserves valid bits. Replace the whole previous image.
@@ -75,16 +86,20 @@ def transactions(source, divider=1):
         yield 0xC0 | (address << 1), word, word
     for address, word in enumerate(image):
         yield 0x80 | (address << 1), 0, word
-    yield 2, 0, 3  # RUN
+    # Open-drain programs need both shared pins released before launch.
+    yield (0x0E if stream else 0x06 if rx else 0x32 if bus else 2), 0, 3
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
+    parser.add_argument("--rx", action="store_true", help="arm on an idle-to-low transition on input 0")
+    parser.add_argument("--stream", action="store_true", help="repeat UART reception into the FIFO")
     parser.add_argument("--divider", type=int, default=1, help="clocks per tick (1..8192)")
     args = parser.parse_args()
     try:
-        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider))
+        rows = list(transactions(args.source.read_text(encoding="utf-8-sig"), args.divider,
+                                 rx=args.rx, stream=args.stream))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print("uio_in,ui_in,expected_uo_out")

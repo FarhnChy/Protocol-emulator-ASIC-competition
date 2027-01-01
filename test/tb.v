@@ -28,7 +28,7 @@ module tb ();
   wire uart_tx_pin = uo_out[0];
   wire busy = uo_out[1];
 
-  tt_um_example user_project (
+  tt_um_farhnchy_protocol_emulator user_project (
       .ui_in  (ui_in),    // Dedicated inputs
       .uo_out (uo_out),   // Dedicated outputs
       .uio_in (uio_in),   // IOs: Input path
