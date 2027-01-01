@@ -46,6 +46,23 @@ a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md) or
 | [I²C](docs/i2c.md) | Probe an address or write one data byte and check both acknowledgements |
 | [Traffic light](test/traffic.asm) | Change the light sequence when an input goes high |
 
+## Send four bits over SPI
+
+```sh
+python test/assembler.py test/spi.asm --divider 5
+```
+
+The [four-bit program](test/spi.asm) repeats **1011** most significant bit first. Probe outputs 4
+(active-low chip select), 3 (SCLK) and 2 (MOSI). While select is low,
+sample MOSI on each rising edge of SCLK. The clock idles low (mode 0).
+At 50 MHz each tick lasts 100 ns, giving a 5 MHz clock during the burst.
+The receiver test checks two frames at each of two divider settings.
+
+Use a logic analyzer for this transmit-only demo. Reset, STOP and RUN
+initially drive select low, and loading drives readback on these pins.
+Isolate any peripheral until the first deselected tick and before stopping
+or reloading. The demo needs a receiver that accepts four-bit frames.
+
 ## How it works
 
 1. A Python assembler turns instructions into bytes.
