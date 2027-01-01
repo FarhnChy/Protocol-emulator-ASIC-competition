@@ -51,7 +51,10 @@ writes. Keep the other host control bits at zero during the handoff.
    line here. Never actively drive a bus line high.
 3. Pulse bit 1 for one clock (the chip sees 0x32), then clear it. Verify
    busy rises. If either line is stuck, abort before issuing RUN.
-4. Wait for busy to clear. For a probe with both lines high, read 0x3A for count one
+4. Wait for busy to clear. Check both lines again before reading. Abort readback
+   if either stays low. With SDA low and SCL high, 0x38 and 0x3A become
+   UART status and head commands (0x18 and 0x1A). Even an empty queue
+   can look like an ACK. With both lines high, for a probe read 0x3A for count one
    and 0x38 for the result. Zero means ACK and one means NACK. Disconnect
    the target before returning the pins to host output mode.
 

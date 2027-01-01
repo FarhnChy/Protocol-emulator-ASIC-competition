@@ -6,38 +6,28 @@ reset and invalid fetches, divider timing, UART frames, SPI clock edges and
 I²C acknowledgements. The streaming test sends consecutive frames, fills
 the queue, pops as a frame arrives and checks framing and overflow flags.
 
-Each push starts the [RTL simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml)
-and the [official Tiny Tapeout build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml).
-Choose the run for the commit being reviewed. Open **gds** to inspect the
-layout artifacts, **precheck** for shuttle checks and **gl_test** for the
-same pin-level tests against the gate-level netlist.
+## Run the checks
 
-The earlier 6×4 design at `f1c8beb` passed [23 RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51753425427)
-and [GDS, precheck and gate-level simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51753425385).
-The 8×4 revision at `8cae091` passed [24 RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763191551),
-including the UART FIFO. Check its [physical build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763191576)
-separately before submission.
+From the repository root with Python 3.11, run `python verify.py --software`
+for just the standard-library checks. Keep assertions enabled.
 
-## Run the simulation
-
-From the repository root in Linux, WSL, or the project dev container, use
-Python 3.11 (as in CI), GNU Make, and Icarus Verilog (`iverilog` and `vvp`).
-If you already have an activated project environment, use it and skip creating
-another virtual environment.
+For the full suite use Linux or WSL with a Linux distribution. Install GNU Make,
+Icarus Verilog (including vvp) and Python with venv support. On Debian 12 use
+`sudo apt-get install make iverilog python3 python3-venv` after updating apt.
 
 ```sh
 python3 -m venv /tmp/protocol-uart-venv
-source /tmp/protocol-uart-venv/bin/activate
+. /tmp/protocol-uart-venv/bin/activate
 python -m pip install -r test/requirements.txt
-cd test
-make -B
-python -m cocotb_tools.check_results results.xml
+python verify.py
 ```
 
-The results checker verifies the Cocotb report. Read its exit status as well
-as the simulation log. You can optionally compile the design on its own with
-`iverilog -Wall -s tt_um_farhnchy_protocol_emulator -tnull ../src/project.v ../src/uart_tx.v ../src/program_store.v ../src/sequencer.v ../src/rx_fifo.v`
-from `test/`.
+The requirements pin direct packages only. Use the activated environment
+so Python and cocotb-config agree. The runner checks software first,
+removes stale XML, runs a clean Icarus build in `test/` and invokes
+`python -m cocotb_tools.check_results results.xml` there. Missing tools,
+failed commands and failed reports give a nonzero exit. See
+[contributing](../CONTRIBUTING.md) for the separate CI lint command.
 
 ## Read the waveform
 
@@ -87,65 +77,24 @@ After HALT, that 1 still blocks a second launch. Drive a non-RUN command
 for a rising edge before requesting another run. See `test_divider_control`
 for a STOP followed by a fresh RUN without rewriting the program.
 
-## Verification record
+## Evidence and additional checks
 
-Checked GitHub Actions on 2026-12-29. Both revisions passed RTL simulation,
-GDS generation, Tiny Tapeout precheck and gate-level simulation. Both
-skipped the viewer. These job results do not establish a maximum clock rate.
+[Submission evidence](../docs/submission.md) lists the exact commits and
+hosted jobs. Pushes affecting src, info.yaml, test inputs or the GDS workflow
+trigger physical checks. Use manual dispatch for a specific branch if needed.
 
-| Revision | RTL | Physical design and gate-level simulation |
-| --- | --- | --- |
-| `feature/spi-mode0` at `794992d` (local checkout) | [Passed](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763426888) | [Passed](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763426880) |
-| `feature/serial-protocols` at `9a16258` | [Passed](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51999647226) | [Passed](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51999647154) |
+For bounded checks, run from the root in Bash with Yosys on PATH.
 
-At `794992d`, the [RTL log](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763426888/job/160023707525)
-and [gate-level log](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763426880/job/160045070533)
-each report 24 passed, 0 failed and 0 skipped. The RTL XML checker passed.
-Coverage includes storage and reload, execution, reset, UART timing and
-streaming, SPI modes 0 and 3, and I2C probes and writes.
+```bash
+set -o pipefail
+python test/check_loader.py | yosys -Q -s -
+```
 
-The [8×4 CMOS5L build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763426880/job/160023707230)
-used a 20 ns clock constraint (50 MHz) in `src/config.json`. The final
-setup and hold checkers reported no violations. The separate
-[Tiny Tapeout precheck](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/51763426880/job/160045070570)
-passed. These are physical-design checks. Silicon performance is unmeasured.
-
-Local Python checks passed nine assembler tests, all 256 UART encodings,
-two invalid inputs and five board-loader tests.
-
-### Bounded RTL verification
-
-For the loader, run `python test/check_loader.py | yosys -Q -s -` from
-the repo root. At `794992d`, YoWASP Yosys 0.72 completed all 284 checks
-successfully on 2026-12-30 (exit code 0). These SAT checks cover selected
-sequences on the RTL, independently of the Cocotb suite. They do not
-cover arbitrary programs, physical timing or gate-level behavior.
-
-## Earlier checks
-
-- GitHub Actions on the original adder commit `a68b701` passed
-  [RTL simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/41255309178)
-  and the GDS, precheck, and gate-level jobs in the
-  [physical workflow](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/41255309267).
-  The viewer and the separate docs workflow failed.
-- The Windows machine had no WSL distribution or GNU Make. Installing
-  `test/requirements.txt` succeeded with portable CPython 3.11 in a temporary
-  virtual environment. The Cocotb Icarus runner was tried on both versions,
-  but Windows Application Control blocked Icarus's `vvp.tgt` before either
-  simulation ran. Both result checks exited 1 because there was no XML report.
-  The waveform walkthrough above describes the expected trace.
-- `python -m py_compile test/test.py`, the Icarus compile-only check, and
-  `git diff --check` exited successfully. The Yosys structural check could
-  not run in this Windows environment.
-- UART commit `b8f222f` passed all three tests in
-  [RTL](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/44675587440)
-  and [gate-level simulation](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/runs/44675587415).
-  GDS and precheck passed. Viewer deployment failed. These results predate
-  the loader and its two new tests.
+These checks exercise selected sequences, not all programs.
 
 ## Gate-level simulation
 
 After hardening, place the matching gate-level netlist in
-`test/gate_level_netlist.v` and set up the PDK models as described in the
-[baseline guide](../docs/baseline.md). Then run `make -B GATES=yes` and the
+`test/gate_level_netlist.v` and set up the PDK models under `$PDK_ROOT/ihp-sg13cmos5l/libs.ref`
+(see [Makefile](Makefile)). Then run `make -B GATES=yes` and the
 same results checker from `test/`.

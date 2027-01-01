@@ -58,7 +58,12 @@ A CPU is not required. Any architecture meeting the goal is allowed.
 
 ## Required submission
 
-A public repository containing:
+Use the [submission form](https://docs.google.com/forms/d/e/1FAIpQLSedL7exSkltl9oOoXaoSXMcSUmv0WwTRk4mNAC9xCSn_HaEyQ/viewform)
+linked in the [submission guide](docs/submission.md). The form and
+Jane Street announcement were checked on January 1, 2027. No separate
+Tiny Tapeout submission or tile purchase is needed.
+
+Provide a public repository containing:
 
 - RTL and tests.
 - Passing GDS generation and precheck using the Tiny Tapeout flow.

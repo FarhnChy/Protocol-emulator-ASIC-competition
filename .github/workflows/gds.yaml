@@ -2,6 +2,12 @@ name: gds
 
 on:
   push:
+    paths:
+      - 'src/**'
+      - 'info.yaml'
+      - 'test/**'
+      - '!test/**/*.md'
+      - '.github/workflows/gds.yaml'
   workflow_dispatch:
 
 jobs:

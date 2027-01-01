@@ -64,9 +64,12 @@ all six pattern pins during programming, so isolate sensitive loads.
   and SDA. Isolate the target during programming, then release both host
   pins to external pull-ups before RUN. Leave the host drivers off.
   Only these two chip drivers can turn on and only to drive low. STOP,
-  reset or halt releases both lines. STOP and capture reads ignore bits
-  5 and 4, so their commands with both lines high are 0x34 and 0x38–0x3C
-  (even values). Regular RUN and UART reception keep all drivers off.
+  reset or halt releases both lines. STOP ignores bits 5 and 4.
+  Check both lines are high before I2C readback. Use 0x34 for STOP
+  and 0x38, 0x3A or 0x3C for reads with the bus released. If SDA is low
+  and SCL high, 0x18 and 0x1A select UART status and head, and 0x1C
+  requests a FIFO pop. Abort readback if either line stays low.
+  Regular RUN and UART reception keep all drivers off.
 
 ### Programmable tick period
 
@@ -137,7 +140,7 @@ reads the last SAMPLE or READBIT result, preserved across STOP and HALT and clea
 on reset or the next RUN.
 Read the full settled output bus, then return the command to zero.
 These reads replace all output signals, including busy. A zero byte with
-count eight is valid. There is no FIFO.
+count eight is valid. Only continuous UART RX queues frames.
 
 ### Square wave example
 

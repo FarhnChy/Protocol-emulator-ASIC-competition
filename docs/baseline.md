@@ -1,5 +1,7 @@
 # Tiny Tapeout template baseline
 
+> Historical template notes only. See the [current setup](../test/README.md).
+
 ## Scope and provenance
 
 This stage establishes the official template flow only. No programmable engine

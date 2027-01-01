@@ -6,11 +6,11 @@ This chip runs small programs that control digital pins. Load one program
 to send a UART character, then load another to exchange an SPI byte.
 The same hardware runs both.
 
-[![RTL tests](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml/badge.svg?branch=feature%2Fspi-mode0)](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/test.yaml?query=branch%3Afeature%2Fspi-mode0)
-[![Tiny Tapeout build](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml/badge.svg?branch=feature%2Fspi-mode0)](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/actions/workflows/gds.yaml?query=branch%3Afeature%2Fspi-mode0)
-
-**No board is needed** to run the tests or enter the [competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
-The current design targets 8×4 tiles. It has been tested in simulation only.
+The [submission candidate](docs/submission.md) is the **8×4** design at
+[`70342a1`](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/tree/70342a1c159c7a9791ffdcdbcca99a566f3a48bf)
+on `feature/spi-mode0`. The 6×4 snapshot at `7273a07` predates this design.
+Hosted RTL and gate-level simulations each passed 24 tests. No board or
+fabricated silicon was tested.
 
 ## Try a five-byte program
 
@@ -58,15 +58,19 @@ a 12.5 kHz square wave. [Follow the waveform](docs/assembler.md) or
 ## Build and test
 
 ```sh
-python test/check_assembler.py
-python test/check_uart_program.py
-python test/check_board_loader.py
+python verify.py --software
+python verify.py
 ```
 
-These check program generation and the loader against a simulated board.
-Each push runs the RTL tests and starts the official Tiny Tapeout flow.
-The [verification guide](test/README.md) explains how to reproduce the
-tests and find the GDS layout, precheck and gate-level results.
+The first command checks assembly, UART generation and the board-loader model
+with Python alone. The second also runs Icarus and checks Cocotb's XML report.
+Follow the [setup guide](test/README.md) first for the full run.
+Pushes and pull requests run lint and full verification. The physical flow
+runs on relevant pushes or manual dispatch.
+
+The examples share one sequencer. SPI covers modes 0 and 3. I²C assumes
+one controller, no clock stretching and both lines high before readback.
+The 50 MHz examples use the design constraint.
 
 ## Optional hardware demo
 
