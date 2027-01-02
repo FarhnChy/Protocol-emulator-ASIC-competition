@@ -1,4 +1,4 @@
-# Programmable Protocol Emulator
+# SpiceFlow — Reprogrammable Protocol Emulator ASIC
 
 This summary covers [competition candidate 70342a1](https://github.com/FarhnChy/Protocol-emulator-ASIC-competition/tree/70342a1c159c7a9791ffdcdbcca99a566f3a48bf).
 

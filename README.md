@@ -1,4 +1,4 @@
-# Programmable Protocol Emulator
+# SpiceFlow — Reprogrammable Protocol Emulator ASIC
 
 **Team members** · Farhan Chowdhury and Kenny Kwan
 
